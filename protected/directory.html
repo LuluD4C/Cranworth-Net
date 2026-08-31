@@ -113,7 +113,7 @@
 
     function avatar(s) {
       if (s.photoFilename) {
-        return `<img src="/api/photo/${s.photoFilename}" alt="${escapeHtml(s.name)}" class="avatar" />`;
+        return `<img src="/api/photo/${s.id}" alt="${escapeHtml(s.name)}" class="avatar" />`;
       }
       const initial = s.name.trim().charAt(0).toUpperCase() || '?';
       return `<div class="avatar avatar-placeholder">${initial}</div>`;

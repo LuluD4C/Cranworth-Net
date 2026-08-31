@@ -2,3 +2,6 @@ node_modules/
 data/
 uploads/
 .claude/
+.vercel
+.env
+.env.local

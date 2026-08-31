@@ -132,7 +132,7 @@
       document.getElementById('hideFromDirectory').checked = !!student.hideFromDirectory;
 
       currentPhoto.innerHTML = student.photoFilename
-        ? `<img src="/api/photo/${student.photoFilename}" alt="Your profile picture" style="width:80px;height:80px;border-radius:50%;object-fit:cover;" />`
+        ? `<img src="/api/photo/${student.id}" alt="Your profile picture" style="width:80px;height:80px;border-radius:50%;object-fit:cover;" />`
         : '<span class="hint">No picture uploaded yet.</span>';
     }
 

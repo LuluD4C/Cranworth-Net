@@ -1,23 +1,25 @@
 const express = require('express');
-const session = require('express-session');
+const cookieSession = require('cookie-session');
 const bcrypt = require('bcryptjs');
 const multer = require('multer');
 const crypto = require('crypto');
-const fs = require('fs');
 const path = require('path');
+const db = require('./db');
+const storage = require('./storage');
+
+const { readJson, writeJson } = db;
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-const STUDENTS_FILE = path.join(__dirname, 'data', 'students.json');
-const PAIRINGS_FILE = path.join(__dirname, 'data', 'pairings.json');
-const ADMIN_CONFIG_FILE = path.join(__dirname, 'data', 'admin-config.json');
-const FORUM_POSTS_FILE = path.join(__dirname, 'data', 'forum-posts.json');
-const FORUM_REPLIES_FILE = path.join(__dirname, 'data', 'forum-replies.json');
-const RESOURCES_FILE = path.join(__dirname, 'data', 'resources.json');
-const EVENTS_FILE = path.join(__dirname, 'data', 'events.json');
-const POKES_FILE = path.join(__dirname, 'data', 'pokes.json');
-const UPLOADS_DIR = path.join(__dirname, 'uploads');
+const STUDENTS_FILE = 'students';
+const PAIRINGS_FILE = 'pairings';
+const ADMIN_CONFIG_FILE = 'admin-config';
+const FORUM_POSTS_FILE = 'forum-posts';
+const FORUM_REPLIES_FILE = 'forum-replies';
+const RESOURCES_FILE = 'resources';
+const EVENTS_FILE = 'events';
+const POKES_FILE = 'pokes';
 
 const VALID_YEARS = ['part_ia', 'part_ib', 'part_ii', 'year_abroad', 'non_law'];
 const VALID_CAREER_INTERESTS = ['undecided', 'commercial', 'bar', 'postgrad', 'escaping_law'];
@@ -33,6 +35,14 @@ const ALLOWED_DOC_TYPES = {
   'text/plain': '.txt',
   'image/jpeg': '.jpg',
   'image/png': '.png',
+};
+const MIME_BY_EXT = {
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
+  '.pdf': 'application/pdf', '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.ppt': 'application/vnd.ms-powerpoint',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.txt': 'text/plain',
 };
 
 // The real Cambridge Law Tripos paper catalogue, organised by Part. Compulsory
@@ -127,13 +137,8 @@ function buildPapersTaken(year, submittedOptional) {
   return Array.from(new Set([...compulsory, ...optional]));
 }
 
-if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-
 const photoUpload = multer({
-  storage: multer.diskStorage({
-    destination: UPLOADS_DIR,
-    filename: (req, file, cb) => cb(null, crypto.randomUUID() + ALLOWED_PHOTO_TYPES[file.mimetype]),
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 2 * 1024 * 1024 },
   fileFilter: (req, file, cb) => cb(null, Boolean(ALLOWED_PHOTO_TYPES[file.mimetype])),
 });
@@ -141,30 +146,34 @@ const photoUpload = multer({
 // Forum attachments and Resources uploads - notes, past papers, slides. Bigger
 // size allowance than a profile photo since these are often scanned documents.
 const fileUpload = multer({
-  storage: multer.diskStorage({
-    destination: UPLOADS_DIR,
-    filename: (req, file, cb) => cb(null, crypto.randomUUID() + ALLOWED_DOC_TYPES[file.mimetype]),
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 15 * 1024 * 1024 },
   fileFilter: (req, file, cb) => cb(null, Boolean(ALLOWED_DOC_TYPES[file.mimetype])),
 });
 
+// multer's memoryStorage doesn't name the file - we generate the opaque name
+// ourselves and hand the buffer to storage.js, which puts it on local disk or
+// Vercel Blob depending on environment.
+async function storeUploadedFile(file, typeMap) {
+  if (!file) return { filename: null, originalName: null, size: null };
+  const filename = crypto.randomUUID() + typeMap[file.mimetype];
+  await storage.saveFile(file.buffer, filename, file.mimetype);
+  return { filename, originalName: file.originalname, size: file.size };
+}
+
 function deletePhotoIfExists(filename) {
-  if (!filename) return;
-  const filePath = path.join(UPLOADS_DIR, filename);
-  fs.unlink(filePath, () => {});
+  storage.deleteStoredFile(filename);
 }
 
-function readJson(file, fallback) {
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch {
-    return fallback;
-  }
+function mimeForFilename(filename) {
+  return MIME_BY_EXT[path.extname(filename).toLowerCase()] || 'application/octet-stream';
 }
 
-function writeJson(file, data) {
-  fs.writeFileSync(file, JSON.stringify(data, null, 2));
+// Strips characters that could break out of the quoted Content-Disposition
+// filename (user-supplied via their original upload filename).
+function safeDownloadName(name, fallback) {
+  const cleaned = String(name || '').replace(/[\r\n"]/g, '');
+  return cleaned || fallback || 'file';
 }
 
 function nextId(items) {
@@ -175,12 +184,16 @@ function stripPasswordHash({ passwordHash, ...rest }) {
   return rest;
 }
 
+if (!process.env.SESSION_SECRET && process.env.VERCEL) {
+  console.warn('WARNING: SESSION_SECRET is not set. Sessions will not persist reliably in production - set it in your Vercel project settings.');
+}
+
 app.use(express.json());
-app.use(session({
-  secret: crypto.randomBytes(32).toString('hex'),
-  resave: false,
-  saveUninitialized: false,
-  cookie: { httpOnly: true, maxAge: 1000 * 60 * 60 * 8 },
+app.use(cookieSession({
+  name: 'session',
+  secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
+  maxAge: 1000 * 60 * 60 * 8,
+  httpOnly: true,
 }));
 
 function requireAdminPage(req, res, next) {
@@ -215,9 +228,9 @@ function requireStudentApi(req, res, next) {
 
 // --- Admin auth ---
 
-app.post('/api/admin/login', (req, res) => {
+app.post('/api/admin/login', async (req, res) => {
   const { password } = req.body;
-  const config = readJson(ADMIN_CONFIG_FILE, {});
+  const config = await readJson(ADMIN_CONFIG_FILE, {});
 
   if (!config.passwordHash) {
     return res.status(500).json({ error: 'Admin password has not been set up yet. Run scripts/set-admin-password.js on the server.' });
@@ -232,18 +245,19 @@ app.post('/api/admin/login', (req, res) => {
 });
 
 app.post('/api/admin/logout', (req, res) => {
-  req.session.destroy(() => res.json({ ok: true }));
+  req.session = null;
+  res.json({ ok: true });
 });
 
 // --- Member (student) auth ---
 
-app.post('/api/login', (req, res) => {
+app.post('/api/login', async (req, res) => {
   const { crsid, password } = req.body;
   if (!crsid || !password) {
     return res.status(400).json({ error: 'CRSID and password are required.' });
   }
 
-  const students = readJson(STUDENTS_FILE, []);
+  const students = await readJson(STUDENTS_FILE, []);
   const crsidClean = String(crsid).trim().toLowerCase();
   const student = students.find((s) => s.crsid === crsidClean);
 
@@ -257,13 +271,14 @@ app.post('/api/login', (req, res) => {
 });
 
 app.post('/api/logout', (req, res) => {
-  req.session.destroy(() => res.json({ ok: true }));
+  req.session = null;
+  res.json({ ok: true });
 });
 
-app.get('/api/session', (req, res) => {
+app.get('/api/session', async (req, res) => {
   let name = null;
   if (req.session && req.session.isMember && req.session.studentId) {
-    const students = readJson(STUDENTS_FILE, []);
+    const students = await readJson(STUDENTS_FILE, []);
     const student = students.find((s) => s.id === req.session.studentId);
     name = student ? student.name : null;
   }
@@ -336,35 +351,51 @@ app.get('/leaderboard.html', requireMemberPage, (req, res) => {
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Profile photos are behind login too, same as everything else in the directory.
-app.get('/api/photo/:filename', requireMemberApi, (req, res) => {
-  const { filename } = req.params;
-  if (!/^[a-f0-9-]+\.(jpg|jpeg|png|webp)$/i.test(filename)) {
-    return res.status(400).end();
-  }
-  res.sendFile(path.join(UPLOADS_DIR, filename), (err) => {
-    if (err && !res.headersSent) res.status(404).end();
-  });
+// Profile photos are behind login too, same as everything else in the
+// directory. Looked up by student ID (not a raw filename) so the storage
+// backend - local disk or Vercel Blob - stays fully opaque to the client.
+app.get('/api/photo/:studentId', requireMemberApi, async (req, res) => {
+  const id = Number(req.params.studentId);
+  const students = await readJson(STUDENTS_FILE, []);
+  const student = students.find((s) => s.id === id);
+  if (!student || !student.photoFilename) return res.status(404).end();
+
+  const buffer = await storage.readStoredFile(student.photoFilename);
+  if (!buffer) return res.status(404).end();
+  res.set('Content-Type', mimeForFilename(student.photoFilename));
+  res.send(buffer);
 });
 
-// Forum attachments and Resources files - one shared, authenticated download
-// route. ?name= sets the downloaded filename; the on-disk name is always a
-// random UUID, validated below, so it can't be used to read anything else.
-app.get('/api/file/:filename', requireMemberApi, (req, res) => {
-  const { filename } = req.params;
-  if (!/^[a-f0-9-]+\.(pdf|docx?|pptx?|txt|jpe?g|png|webp)$/i.test(filename)) {
-    return res.status(400).end();
-  }
-  const downloadName = req.query.name ? String(req.query.name) : filename;
-  res.download(path.join(UPLOADS_DIR, filename), downloadName, (err) => {
-    if (err && !res.headersSent) res.status(404).end();
-  });
+app.get('/api/forum/attachment/post/:id', requireMemberApi, async (req, res) => {
+  const id = Number(req.params.id);
+  const posts = await readJson(FORUM_POSTS_FILE, []);
+  const post = posts.find((p) => p.id === id);
+  if (!post || !post.attachmentFilename) return res.status(404).end();
+
+  const buffer = await storage.readStoredFile(post.attachmentFilename);
+  if (!buffer) return res.status(404).end();
+  res.set('Content-Type', mimeForFilename(post.attachmentFilename));
+  res.set('Content-Disposition', `attachment; filename="${safeDownloadName(post.attachmentOriginalName, post.attachmentFilename)}"`);
+  res.send(buffer);
+});
+
+app.get('/api/forum/attachment/reply/:id', requireMemberApi, async (req, res) => {
+  const id = Number(req.params.id);
+  const replies = await readJson(FORUM_REPLIES_FILE, []);
+  const reply = replies.find((r) => r.id === id);
+  if (!reply || !reply.attachmentFilename) return res.status(404).end();
+
+  const buffer = await storage.readStoredFile(reply.attachmentFilename);
+  if (!buffer) return res.status(404).end();
+  res.set('Content-Type', mimeForFilename(reply.attachmentFilename));
+  res.set('Content-Disposition', `attachment; filename="${safeDownloadName(reply.attachmentOriginalName, reply.attachmentFilename)}"`);
+  res.send(buffer);
 });
 
 // --- Students ---
 
-app.get('/api/students', requireMemberApi, (req, res) => {
-  const students = readJson(STUDENTS_FILE, []);
+app.get('/api/students', requireMemberApi, async (req, res) => {
+  const students = await readJson(STUDENTS_FILE, []);
   const { paper, year } = req.query;
 
   let filtered = students.filter((s) => !s.hideFromDirectory);
@@ -387,7 +418,7 @@ app.get('/api/students', requireMemberApi, (req, res) => {
   res.json(directoryFields);
 });
 
-app.post('/api/signup', photoUpload.single('photo'), (req, res) => {
+app.post('/api/signup', photoUpload.single('photo'), async (req, res) => {
   const { name, crsid, password, year, papersTaken, papersSitting, bio, needs, contactPreference, openToQuestions, careerInterest, hideFromDirectory } = req.body;
 
   if (!name || !crsid || !password || !year) {
@@ -403,12 +434,14 @@ app.post('/api/signup', photoUpload.single('photo'), (req, res) => {
     return res.status(400).json({ error: 'Password must be at least 6 characters.' });
   }
 
-  const students = readJson(STUDENTS_FILE, []);
+  const students = await readJson(STUDENTS_FILE, []);
   const crsidClean = String(crsid).trim().toLowerCase();
 
   if (students.some((s) => s.crsid === crsidClean)) {
     return res.status(409).json({ error: 'That CRSID is already registered. Log in instead.' });
   }
+
+  const uploaded = await storeUploadedFile(req.file, ALLOWED_PHOTO_TYPES);
 
   const student = {
     id: nextId(students),
@@ -424,12 +457,12 @@ app.post('/api/signup', photoUpload.single('photo'), (req, res) => {
     openToQuestions: openToQuestions === true || openToQuestions === 'true' || openToQuestions === 'on',
     careerInterest: VALID_CAREER_INTERESTS.includes(careerInterest) ? careerInterest : 'undecided',
     hideFromDirectory: hideFromDirectory === true || hideFromDirectory === 'true' || hideFromDirectory === 'on',
-    photoFilename: req.file ? req.file.filename : null,
+    photoFilename: uploaded.filename,
     createdAt: new Date().toISOString(),
   };
 
   students.push(student);
-  writeJson(STUDENTS_FILE, students);
+  await writeJson(STUDENTS_FILE, students);
 
   req.session.isMember = true;
   req.session.studentId = student.id;
@@ -439,14 +472,14 @@ app.post('/api/signup', photoUpload.single('photo'), (req, res) => {
 
 // --- Student's own profile (edit what appears in the directory) ---
 
-app.get('/api/profile', requireStudentApi, (req, res) => {
-  const students = readJson(STUDENTS_FILE, []);
+app.get('/api/profile', requireStudentApi, async (req, res) => {
+  const students = await readJson(STUDENTS_FILE, []);
   const student = students.find((s) => s.id === req.session.studentId);
   if (!student) return res.status(404).json({ error: 'Profile not found.' });
   res.json(stripPasswordHash(student));
 });
 
-app.put('/api/profile', requireStudentApi, photoUpload.single('photo'), (req, res) => {
+app.put('/api/profile', requireStudentApi, photoUpload.single('photo'), async (req, res) => {
   const { name, year, papersTaken, papersSitting, bio, needs, contactPreference, openToQuestions, careerInterest, hideFromDirectory, removePhoto } = req.body;
 
   if (!name || !year) {
@@ -459,7 +492,7 @@ app.put('/api/profile', requireStudentApi, photoUpload.single('photo'), (req, re
     return res.status(400).json({ error: 'Invalid career interest.' });
   }
 
-  const students = readJson(STUDENTS_FILE, []);
+  const students = await readJson(STUDENTS_FILE, []);
   const index = students.findIndex((s) => s.id === req.session.studentId);
   if (index === -1) return res.status(404).json({ error: 'Profile not found.' });
 
@@ -468,7 +501,8 @@ app.put('/api/profile', requireStudentApi, photoUpload.single('photo'), (req, re
   let photoFilename = existing.photoFilename;
   if (req.file) {
     deletePhotoIfExists(existing.photoFilename);
-    photoFilename = req.file.filename;
+    const uploaded = await storeUploadedFile(req.file, ALLOWED_PHOTO_TYPES);
+    photoFilename = uploaded.filename;
   } else if (removePhoto === 'true' || removePhoto === true) {
     deletePhotoIfExists(existing.photoFilename);
     photoFilename = null;
@@ -489,29 +523,29 @@ app.put('/api/profile', requireStudentApi, photoUpload.single('photo'), (req, re
     photoFilename,
   };
 
-  writeJson(STUDENTS_FILE, students);
+  await writeJson(STUDENTS_FILE, students);
   res.json({ ok: true });
 });
 
 // --- Admin: full listing (includes CRSID, excludes password hashes) ---
 
-app.get('/api/admin/students', requireAdminApi, (req, res) => {
-  res.json(readJson(STUDENTS_FILE, []).map(stripPasswordHash));
+app.get('/api/admin/students', requireAdminApi, async (req, res) => {
+  res.json((await readJson(STUDENTS_FILE, [])).map(stripPasswordHash));
 });
 
-app.delete('/api/admin/students/:id', requireAdminApi, (req, res) => {
+app.delete('/api/admin/students/:id', requireAdminApi, async (req, res) => {
   const id = Number(req.params.id);
-  const students = readJson(STUDENTS_FILE, []);
+  const students = await readJson(STUDENTS_FILE, []);
   const removed = students.find((s) => s.id === id);
   if (removed) deletePhotoIfExists(removed.photoFilename);
-  writeJson(STUDENTS_FILE, students.filter((s) => s.id !== id));
+  await writeJson(STUDENTS_FILE, students.filter((s) => s.id !== id));
   res.json({ ok: true });
 });
 
 // A student who forgets their password has no self-service reset (no email
 // sending is set up). The protocol is: they contact the admin, who sets a new
 // password for them here and tells them what it is out of band.
-app.post('/api/admin/students/:id/reset-password', requireAdminApi, (req, res) => {
+app.post('/api/admin/students/:id/reset-password', requireAdminApi, async (req, res) => {
   const id = Number(req.params.id);
   const { password } = req.body;
 
@@ -519,21 +553,21 @@ app.post('/api/admin/students/:id/reset-password', requireAdminApi, (req, res) =
     return res.status(400).json({ error: 'Password must be at least 6 characters.' });
   }
 
-  const students = readJson(STUDENTS_FILE, []);
+  const students = await readJson(STUDENTS_FILE, []);
   const index = students.findIndex((s) => s.id === id);
   if (index === -1) return res.status(404).json({ error: 'Student not found.' });
 
   students[index].passwordHash = bcrypt.hashSync(String(password), 12);
-  writeJson(STUDENTS_FILE, students);
+  await writeJson(STUDENTS_FILE, students);
 
   res.json({ ok: true });
 });
 
 // --- Pairings ---
 
-app.get('/api/pairings', requireAdminApi, (req, res) => {
-  const pairings = readJson(PAIRINGS_FILE, []);
-  const students = readJson(STUDENTS_FILE, []).map(stripPasswordHash);
+app.get('/api/pairings', requireAdminApi, async (req, res) => {
+  const pairings = await readJson(PAIRINGS_FILE, []);
+  const students = (await readJson(STUDENTS_FILE, [])).map(stripPasswordHash);
   const byId = Object.fromEntries(students.map((s) => [s.id, s]));
 
   const enriched = pairings.map((p) => ({
@@ -545,13 +579,13 @@ app.get('/api/pairings', requireAdminApi, (req, res) => {
   res.json(enriched);
 });
 
-app.post('/api/pairings', requireAdminApi, (req, res) => {
+app.post('/api/pairings', requireAdminApi, async (req, res) => {
   const { studentAId, studentBId, note } = req.body;
   if (!studentAId || !studentBId) {
     return res.status(400).json({ error: 'Both students are required.' });
   }
 
-  const pairings = readJson(PAIRINGS_FILE, []);
+  const pairings = await readJson(PAIRINGS_FILE, []);
   const pairing = {
     id: nextId(pairings),
     studentAId: Number(studentAId),
@@ -560,15 +594,15 @@ app.post('/api/pairings', requireAdminApi, (req, res) => {
     createdAt: new Date().toISOString(),
   };
   pairings.push(pairing);
-  writeJson(PAIRINGS_FILE, pairings);
+  await writeJson(PAIRINGS_FILE, pairings);
 
   res.status(201).json({ ok: true, id: pairing.id });
 });
 
-app.delete('/api/pairings/:id', requireAdminApi, (req, res) => {
+app.delete('/api/pairings/:id', requireAdminApi, async (req, res) => {
   const id = Number(req.params.id);
-  const pairings = readJson(PAIRINGS_FILE, []).filter((p) => p.id !== id);
-  writeJson(PAIRINGS_FILE, pairings);
+  const pairings = (await readJson(PAIRINGS_FILE, [])).filter((p) => p.id !== id);
+  await writeJson(PAIRINGS_FILE, pairings);
   res.json({ ok: true });
 });
 
@@ -585,10 +619,10 @@ function authorSummary(studentId, isAnonymous, studentsById, session) {
   return { id: student.id, name: student.name, photoFilename: student.photoFilename, isAnonymous: !!isAnonymous };
 }
 
-app.get('/api/forum/posts', requireMemberApi, (req, res) => {
-  const posts = readJson(FORUM_POSTS_FILE, []);
-  const replies = readJson(FORUM_REPLIES_FILE, []);
-  const students = readJson(STUDENTS_FILE, []);
+app.get('/api/forum/posts', requireMemberApi, async (req, res) => {
+  const posts = await readJson(FORUM_POSTS_FILE, []);
+  const replies = await readJson(FORUM_REPLIES_FILE, []);
+  const students = await readJson(STUDENTS_FILE, []);
   const studentsById = Object.fromEntries(students.map((s) => [s.id, s]));
 
   const enriched = posts
@@ -608,14 +642,14 @@ app.get('/api/forum/posts', requireMemberApi, (req, res) => {
   res.json(enriched);
 });
 
-app.get('/api/forum/posts/:id', requireMemberApi, (req, res) => {
+app.get('/api/forum/posts/:id', requireMemberApi, async (req, res) => {
   const id = Number(req.params.id);
-  const posts = readJson(FORUM_POSTS_FILE, []);
+  const posts = await readJson(FORUM_POSTS_FILE, []);
   const post = posts.find((p) => p.id === id);
   if (!post) return res.status(404).json({ error: 'Question not found.' });
 
-  const replies = readJson(FORUM_REPLIES_FILE, []);
-  const students = readJson(STUDENTS_FILE, []);
+  const replies = await readJson(FORUM_REPLIES_FILE, []);
+  const students = await readJson(STUDENTS_FILE, []);
   const studentsById = Object.fromEntries(students.map((s) => [s.id, s]));
 
   const postReplies = replies
@@ -644,33 +678,34 @@ app.get('/api/forum/posts/:id', requireMemberApi, (req, res) => {
   });
 });
 
-app.post('/api/forum/posts', requireStudentApi, fileUpload.single('attachment'), (req, res) => {
+app.post('/api/forum/posts', requireStudentApi, fileUpload.single('attachment'), async (req, res) => {
   const { title, body, anonymous } = req.body;
   if (!title) {
-    deletePhotoIfExists(req.file && req.file.filename);
     return res.status(400).json({ error: 'A title is required.' });
   }
 
-  const posts = readJson(FORUM_POSTS_FILE, []);
+  const uploaded = await storeUploadedFile(req.file, ALLOWED_DOC_TYPES);
+
+  const posts = await readJson(FORUM_POSTS_FILE, []);
   const post = {
     id: nextId(posts),
     studentId: req.session.studentId,
     title: String(title).trim(),
     body: body ? String(body).trim() : '',
     anonymous: anonymous === true || anonymous === 'true' || anonymous === 'on',
-    attachmentFilename: req.file ? req.file.filename : null,
-    attachmentOriginalName: req.file ? req.file.originalname : null,
+    attachmentFilename: uploaded.filename,
+    attachmentOriginalName: uploaded.originalName,
     createdAt: new Date().toISOString(),
   };
   posts.push(post);
-  writeJson(FORUM_POSTS_FILE, posts);
+  await writeJson(FORUM_POSTS_FILE, posts);
 
   res.status(201).json({ ok: true, id: post.id });
 });
 
-app.delete('/api/forum/posts/:id', requireMemberApi, (req, res) => {
+app.delete('/api/forum/posts/:id', requireMemberApi, async (req, res) => {
   const id = Number(req.params.id);
-  const posts = readJson(FORUM_POSTS_FILE, []);
+  const posts = await readJson(FORUM_POSTS_FILE, []);
   const post = posts.find((p) => p.id === id);
   if (!post) return res.status(404).json({ error: 'Question not found.' });
 
@@ -679,49 +714,49 @@ app.delete('/api/forum/posts/:id', requireMemberApi, (req, res) => {
   }
 
   deletePhotoIfExists(post.attachmentFilename);
-  writeJson(FORUM_POSTS_FILE, posts.filter((p) => p.id !== id));
+  await writeJson(FORUM_POSTS_FILE, posts.filter((p) => p.id !== id));
 
-  const replies = readJson(FORUM_REPLIES_FILE, []);
+  const replies = await readJson(FORUM_REPLIES_FILE, []);
   replies.filter((r) => r.postId === id).forEach((r) => deletePhotoIfExists(r.attachmentFilename));
-  writeJson(FORUM_REPLIES_FILE, replies.filter((r) => r.postId !== id));
+  await writeJson(FORUM_REPLIES_FILE, replies.filter((r) => r.postId !== id));
 
   res.json({ ok: true });
 });
 
-app.post('/api/forum/posts/:id/replies', requireStudentApi, fileUpload.single('attachment'), (req, res) => {
+app.post('/api/forum/posts/:id/replies', requireStudentApi, fileUpload.single('attachment'), async (req, res) => {
   const postId = Number(req.params.id);
-  const posts = readJson(FORUM_POSTS_FILE, []);
+  const posts = await readJson(FORUM_POSTS_FILE, []);
   if (!posts.some((p) => p.id === postId)) {
-    deletePhotoIfExists(req.file && req.file.filename);
     return res.status(404).json({ error: 'Question not found.' });
   }
 
   const { body, anonymous } = req.body;
   if (!body) {
-    deletePhotoIfExists(req.file && req.file.filename);
     return res.status(400).json({ error: 'A reply body is required.' });
   }
 
-  const replies = readJson(FORUM_REPLIES_FILE, []);
+  const uploaded = await storeUploadedFile(req.file, ALLOWED_DOC_TYPES);
+
+  const replies = await readJson(FORUM_REPLIES_FILE, []);
   const reply = {
     id: nextId(replies),
     postId,
     studentId: req.session.studentId,
     body: String(body).trim(),
     anonymous: anonymous === true || anonymous === 'true' || anonymous === 'on',
-    attachmentFilename: req.file ? req.file.filename : null,
-    attachmentOriginalName: req.file ? req.file.originalname : null,
+    attachmentFilename: uploaded.filename,
+    attachmentOriginalName: uploaded.originalName,
     createdAt: new Date().toISOString(),
   };
   replies.push(reply);
-  writeJson(FORUM_REPLIES_FILE, replies);
+  await writeJson(FORUM_REPLIES_FILE, replies);
 
   res.status(201).json({ ok: true, id: reply.id });
 });
 
-app.delete('/api/forum/replies/:id', requireMemberApi, (req, res) => {
+app.delete('/api/forum/replies/:id', requireMemberApi, async (req, res) => {
   const id = Number(req.params.id);
-  const replies = readJson(FORUM_REPLIES_FILE, []);
+  const replies = await readJson(FORUM_REPLIES_FILE, []);
   const reply = replies.find((r) => r.id === id);
   if (!reply) return res.status(404).json({ error: 'Reply not found.' });
 
@@ -730,15 +765,15 @@ app.delete('/api/forum/replies/:id', requireMemberApi, (req, res) => {
   }
 
   deletePhotoIfExists(reply.attachmentFilename);
-  writeJson(FORUM_REPLIES_FILE, replies.filter((r) => r.id !== id));
+  await writeJson(FORUM_REPLIES_FILE, replies.filter((r) => r.id !== id));
   res.json({ ok: true });
 });
 
 // --- Resources (shared files, organised by Part) ---
 
-app.get('/api/resources', requireMemberApi, (req, res) => {
-  const resources = readJson(RESOURCES_FILE, []);
-  const students = readJson(STUDENTS_FILE, []);
+app.get('/api/resources', requireMemberApi, async (req, res) => {
+  const resources = await readJson(RESOURCES_FILE, []);
+  const students = await readJson(STUDENTS_FILE, []);
   const studentsById = Object.fromEntries(students.map((s) => [s.id, s]));
 
   const enriched = resources
@@ -759,37 +794,51 @@ app.get('/api/resources', requireMemberApi, (req, res) => {
   res.json(enriched);
 });
 
-app.post('/api/resources', requireStudentApi, fileUpload.single('file'), (req, res) => {
+app.get('/api/resources/:id/download', requireMemberApi, async (req, res) => {
+  const id = Number(req.params.id);
+  const resources = await readJson(RESOURCES_FILE, []);
+  const resource = resources.find((r) => r.id === id);
+  if (!resource) return res.status(404).end();
+
+  const buffer = await storage.readStoredFile(resource.filename);
+  if (!buffer) return res.status(404).end();
+  res.set('Content-Type', mimeForFilename(resource.filename));
+  res.set('Content-Disposition', `attachment; filename="${safeDownloadName(resource.originalName, resource.filename)}"`);
+  res.send(buffer);
+});
+
+app.post('/api/resources', requireStudentApi, fileUpload.single('file'), async (req, res) => {
   const { title, part, papers } = req.body;
   if (!title || !part || !VALID_RESOURCE_PARTS.includes(part)) {
-    deletePhotoIfExists(req.file && req.file.filename);
     return res.status(400).json({ error: !title || !part ? 'A title and Part are both required.' : 'Invalid Part.' });
   }
   if (!req.file) {
     return res.status(400).json({ error: 'A file is required.' });
   }
 
-  const resources = readJson(RESOURCES_FILE, []);
+  const uploaded = await storeUploadedFile(req.file, ALLOWED_DOC_TYPES);
+
+  const resources = await readJson(RESOURCES_FILE, []);
   const resource = {
     id: nextId(resources),
     studentId: req.session.studentId,
     title: String(title).trim(),
     part,
     papers: part === 'general' ? [] : sanitizePaperList(papers, allPapersCatalogueFor(part)),
-    filename: req.file.filename,
-    originalName: req.file.originalname,
-    fileSize: req.file.size,
+    filename: uploaded.filename,
+    originalName: uploaded.originalName,
+    fileSize: uploaded.size,
     createdAt: new Date().toISOString(),
   };
   resources.push(resource);
-  writeJson(RESOURCES_FILE, resources);
+  await writeJson(RESOURCES_FILE, resources);
 
   res.status(201).json({ ok: true, id: resource.id });
 });
 
-app.delete('/api/resources/:id', requireMemberApi, (req, res) => {
+app.delete('/api/resources/:id', requireMemberApi, async (req, res) => {
   const id = Number(req.params.id);
-  const resources = readJson(RESOURCES_FILE, []);
+  const resources = await readJson(RESOURCES_FILE, []);
   const resource = resources.find((r) => r.id === id);
   if (!resource) return res.status(404).json({ error: 'Resource not found.' });
 
@@ -798,18 +847,18 @@ app.delete('/api/resources/:id', requireMemberApi, (req, res) => {
   }
 
   deletePhotoIfExists(resource.filename);
-  writeJson(RESOURCES_FILE, resources.filter((r) => r.id !== id));
+  await writeJson(RESOURCES_FILE, resources.filter((r) => r.id !== id));
   res.json({ ok: true });
 });
 
 // --- Calendar (admin-managed events) ---
 
-app.get('/api/events', requireMemberApi, (req, res) => {
-  const events = readJson(EVENTS_FILE, []);
+app.get('/api/events', requireMemberApi, async (req, res) => {
+  const events = await readJson(EVENTS_FILE, []);
   res.json(events.sort((a, b) => a.date.localeCompare(b.date)));
 });
 
-app.post('/api/events', requireAdminApi, (req, res) => {
+app.post('/api/events', requireAdminApi, async (req, res) => {
   const { title, date, description } = req.body;
   if (!title || !date) {
     return res.status(400).json({ error: 'A title and date are both required.' });
@@ -818,7 +867,7 @@ app.post('/api/events', requireAdminApi, (req, res) => {
     return res.status(400).json({ error: 'Invalid date.' });
   }
 
-  const events = readJson(EVENTS_FILE, []);
+  const events = await readJson(EVENTS_FILE, []);
   const event = {
     id: nextId(events),
     title: String(title).trim(),
@@ -827,12 +876,12 @@ app.post('/api/events', requireAdminApi, (req, res) => {
     createdAt: new Date().toISOString(),
   };
   events.push(event);
-  writeJson(EVENTS_FILE, events);
+  await writeJson(EVENTS_FILE, events);
 
   res.status(201).json({ ok: true, id: event.id });
 });
 
-app.put('/api/events/:id', requireAdminApi, (req, res) => {
+app.put('/api/events/:id', requireAdminApi, async (req, res) => {
   const id = Number(req.params.id);
   const { title, date, description } = req.body;
   if (!title || !date) {
@@ -842,30 +891,30 @@ app.put('/api/events/:id', requireAdminApi, (req, res) => {
     return res.status(400).json({ error: 'Invalid date.' });
   }
 
-  const events = readJson(EVENTS_FILE, []);
+  const events = await readJson(EVENTS_FILE, []);
   const index = events.findIndex((e) => e.id === id);
   if (index === -1) return res.status(404).json({ error: 'Event not found.' });
 
   events[index] = { ...events[index], title: String(title).trim(), date, description: description ? String(description).trim() : '' };
-  writeJson(EVENTS_FILE, events);
+  await writeJson(EVENTS_FILE, events);
   res.json({ ok: true });
 });
 
-app.delete('/api/events/:id', requireAdminApi, (req, res) => {
+app.delete('/api/events/:id', requireAdminApi, async (req, res) => {
   const id = Number(req.params.id);
-  const events = readJson(EVENTS_FILE, []);
+  const events = await readJson(EVENTS_FILE, []);
   if (!events.some((e) => e.id === id)) {
     return res.status(404).json({ error: 'Event not found.' });
   }
-  writeJson(EVENTS_FILE, events.filter((e) => e.id !== id));
+  await writeJson(EVENTS_FILE, events.filter((e) => e.id !== id));
   res.json({ ok: true });
 });
 
 // --- Pokes (a fun, content-free "thinking of you" nudge between students) ---
 
-app.get('/api/pokes', requireStudentApi, (req, res) => {
-  const pokes = readJson(POKES_FILE, []);
-  const students = readJson(STUDENTS_FILE, []);
+app.get('/api/pokes', requireStudentApi, async (req, res) => {
+  const pokes = await readJson(POKES_FILE, []);
+  const students = await readJson(STUDENTS_FILE, []);
   const studentsById = Object.fromEntries(students.map((s) => [s.id, s]));
 
   // Undismissed only - this feeds the banner/popup, not the permanent leaderboard record.
@@ -882,7 +931,7 @@ app.get('/api/pokes', requireStudentApi, (req, res) => {
   res.json(received);
 });
 
-app.post('/api/pokes', requireStudentApi, (req, res) => {
+app.post('/api/pokes', requireStudentApi, async (req, res) => {
   const toId = Number(req.body.toId);
   if (!toId) {
     return res.status(400).json({ error: 'Who do you want to send grifflove to?' });
@@ -891,12 +940,12 @@ app.post('/api/pokes', requireStudentApi, (req, res) => {
     return res.status(400).json({ error: "You can't send yourself grifflove." });
   }
 
-  const students = readJson(STUDENTS_FILE, []);
+  const students = await readJson(STUDENTS_FILE, []);
   if (!students.some((s) => s.id === toId)) {
     return res.status(404).json({ error: 'That student could not be found.' });
   }
 
-  const pokes = readJson(POKES_FILE, []);
+  const pokes = await readJson(POKES_FILE, []);
   if (pokes.some((p) => p.fromId === req.session.studentId && p.toId === toId && !p.dismissed)) {
     return res.status(409).json({ error: "You've already sent them grifflove - wait for them to respond." });
   }
@@ -909,16 +958,16 @@ app.post('/api/pokes', requireStudentApi, (req, res) => {
     createdAt: new Date().toISOString(),
   };
   pokes.push(poke);
-  writeJson(POKES_FILE, pokes);
+  await writeJson(POKES_FILE, pokes);
 
   res.status(201).json({ ok: true, id: poke.id });
 });
 
 // Marks a received grifflove as seen/handled - kept on record (not deleted) so
 // it still counts on the leaderboard; only the pending banner/popup hide it.
-app.post('/api/pokes/:id/dismiss', requireStudentApi, (req, res) => {
+app.post('/api/pokes/:id/dismiss', requireStudentApi, async (req, res) => {
   const id = Number(req.params.id);
-  const pokes = readJson(POKES_FILE, []);
+  const pokes = await readJson(POKES_FILE, []);
   const poke = pokes.find((p) => p.id === id);
   if (!poke) return res.status(404).json({ error: 'Grifflove not found.' });
 
@@ -927,16 +976,16 @@ app.post('/api/pokes/:id/dismiss', requireStudentApi, (req, res) => {
   }
 
   poke.dismissed = true;
-  writeJson(POKES_FILE, pokes);
+  await writeJson(POKES_FILE, pokes);
   res.json({ ok: true });
 });
 
 // --- Leaderboards ---
 
-app.get('/api/leaderboard/contributions', requireMemberApi, (req, res) => {
-  const posts = readJson(FORUM_POSTS_FILE, []);
-  const replies = readJson(FORUM_REPLIES_FILE, []);
-  const students = readJson(STUDENTS_FILE, []);
+app.get('/api/leaderboard/contributions', requireMemberApi, async (req, res) => {
+  const posts = await readJson(FORUM_POSTS_FILE, []);
+  const replies = await readJson(FORUM_REPLIES_FILE, []);
+  const students = await readJson(STUDENTS_FILE, []);
   const studentsById = Object.fromEntries(students.map((s) => [s.id, s]));
 
   // Anonymous posts/replies are excluded entirely - counting them here would
@@ -966,9 +1015,9 @@ app.get('/api/leaderboard/contributions', requireMemberApi, (req, res) => {
   res.json(rows);
 });
 
-app.get('/api/leaderboard/grifflove', requireMemberApi, (req, res) => {
-  const pokes = readJson(POKES_FILE, []);
-  const students = readJson(STUDENTS_FILE, []);
+app.get('/api/leaderboard/grifflove', requireMemberApi, async (req, res) => {
+  const pokes = await readJson(POKES_FILE, []);
+  const students = await readJson(STUDENTS_FILE, []);
   const studentsById = Object.fromEntries(students.map((s) => [s.id, s]));
   const nameFor = (id) => (studentsById[id] ? studentsById[id].name : 'Deleted user');
 
@@ -986,6 +1035,12 @@ app.get('/api/leaderboard/grifflove', requireMemberApi, (req, res) => {
   res.json({ sent: toRows(sentCounts), received: toRows(receivedCounts) });
 });
 
-app.listen(PORT, () => {
-  console.log(`Cranworth Network running at http://localhost:${PORT}`);
-});
+// Vercel invokes the exported app directly per-request rather than listening
+// on a port itself - only bind a real listener when run locally.
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Cranworth Network running at http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;

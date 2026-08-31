@@ -88,7 +88,7 @@
           </div>
           <div class="hint">Asked by ${escapeHtml(p.author.name)}${p.author.isAnonymous ? ' (anonymous)' : ''} &middot; ${timeAgo(p.createdAt)} &middot; ${p.replyCount} ${p.replyCount === 1 ? 'reply' : 'replies'}</div>
           ${p.body ? `<p style="margin: 0.5rem 0;">${escapeHtml(p.body)}</p>` : ''}
-          ${p.attachmentFilename ? `<div style="margin-top:0.4rem;"><a href="/api/file/${p.attachmentFilename}?name=${encodeURIComponent(p.attachmentOriginalName)}">&#128206; ${escapeHtml(p.attachmentOriginalName)}</a></div>` : ''}
+          ${p.attachmentFilename ? `<div style="margin-top:0.4rem;"><a href="/api/forum/attachment/post/${p.id}">&#128206; ${escapeHtml(p.attachmentOriginalName)}</a></div>` : ''}
           <a href="/forum-post.html?id=${p.id}" class="btn" style="margin-top:0.6rem; display:inline-block; padding: 0.4rem 1rem; font-size: 0.85rem;">Reply</a>
         </div>
       `).join('');

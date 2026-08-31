@@ -19,7 +19,30 @@ Before you can log in to `/admin.html`, set a password (at least 8 characters):
 node scripts/set-admin-password.js "yourpassword"
 ```
 
-This hashes the password with bcrypt and stores only the hash in `data/admin-config.json` - the plaintext is never saved or logged. Re-run the script any time to change the password. Admin sessions currently reset whenever the server restarts (you'll just need to log in again).
+This hashes the password with bcrypt and stores only the hash in `data/admin-config.json` - the plaintext is never saved or logged. Re-run the script any time to change the password. Locally, admin sessions reset whenever the server restarts (you'll just need to log in again) - on Vercel, once `SESSION_SECRET` is set (see below), sessions survive restarts/deploys normally.
+
+## Deploying to Vercel
+
+The app runs equally well two ways, chosen automatically by which environment variables are set - nothing to change in the code either way:
+
+- **Locally** (no env vars set): data lives in `data/*.json`, uploaded files live in `uploads/`, sessions reset on restart. Exactly what running it on your own machine has always done.
+- **On Vercel**: data lives in a Postgres database, uploaded files live in Vercel Blob storage (private access - never a public URL, same login-gated privacy model as local), and sessions survive restarts via a fixed secret. This is necessary because Vercel's serverless functions have no persistent local disk and no shared memory between requests - see `db.js` and `storage.js` for how each backend is selected.
+
+Steps to deploy:
+
+1. **Import the project.** On [vercel.com](https://vercel.com), sign in (GitHub login is easiest), click "Add New... > Project", and import this repo (`LuluD4C/Cranworth-Net`).
+2. **Add a Postgres database.** In the project's "Storage" tab, click "Create Database" and choose Postgres (this provisions a Neon-backed database and automatically adds a `DATABASE_URL` environment variable to your project - nothing to copy/paste).
+3. **Add Blob storage.** Same "Storage" tab, "Create Database" again, choose Blob (this automatically adds `BLOB_READ_WRITE_TOKEN`).
+4. **Set a session secret.** In "Settings > Environment Variables", add `SESSION_SECRET` with any long random string (e.g. generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` on your own machine, then paste the output in). This keeps everyone logged in across deploys instead of everyone being signed out every time.
+5. **Deploy.** Vercel deploys automatically on every push to `main` once connected - the first deploy happens as soon as you import the project.
+6. **Set the admin password against the live database.** From your own machine, with the Vercel CLI (`npm i -g vercel`, then `vercel link` once to connect this folder to the project, then `vercel env pull .env.local` to pull down the production env vars locally), run:
+   ```bash
+   set -a; source .env.local; set +a
+   node scripts/set-admin-password.js "yourpassword"
+   ```
+   This writes the password hash straight into the production Postgres database, the same script used locally.
+
+To update the live site after this, just `git push` - no separate deploy step needed.
 
 ## Pages
 
@@ -52,7 +75,7 @@ Compulsory papers are enforced server-side (`compulsorySittingFor` / `compulsory
 
 What you sign up with is just a starting point - everyone can go to `/profile.html` afterward and change anything that appears in the directory: their year, papers, career interest (undecided / commercial / bar / postgraduate study / escaping law), the "what can you help with" paragraph, whether they're marked open to questions, their contact method, and their profile picture.
 
-Profile pictures are optional (JPG/PNG/WebP, max 2MB), stored in `uploads/` (gitignored, like the admin password), and only served to logged-in members via `/api/photo/:filename` - same login gate as the rest of the directory.
+Profile pictures are optional (JPG/PNG/WebP, max 2MB), stored via `storage.js` (locally in `uploads/`, gitignored; on Vercel in private Blob storage), and only served to logged-in members via `/api/photo/:studentId` - same login gate as the rest of the directory.
 
 ## Identity and accounts
 
@@ -72,8 +95,8 @@ Questions and replies can optionally include a file attachment (PDF, Word, Power
 
 ## Tripos Resources
 
-A shared-files page, separate from the forum, split into "For Freshers" (Part IA), "For Second Years" (Part IB), "For Third Years" (Part II), and "General" tabs. Any logged-in student can upload a file (title + which tab it belongs in + the file itself, same type/size limits as forum attachments); if it belongs to a Part with a paper catalogue, they can optionally tag it with which paper(s) it's about, using the same paper-catalogue checkboxes as sign-up/profile (`allPapersForPart` in `papers-ui.js` / `allPapersCatalogueFor` in `server.js` - the flat list of every real paper in that Part, not scoped to what any one student is sitting or has taken). Anyone can delete their own upload, admin can delete anyone's. Files are stored the same way as forum attachments and profile pictures - in `uploads/` (gitignored), served only to logged-in members via `/api/file/:filename`.
+A shared-files page, separate from the forum, split into "For Freshers" (Part IA), "For Second Years" (Part IB), "For Third Years" (Part II), and "General" tabs. Any logged-in student can upload a file (title + which tab it belongs in + the file itself, same type/size limits as forum attachments); if it belongs to a Part with a paper catalogue, they can optionally tag it with which paper(s) it's about, using the same paper-catalogue checkboxes as sign-up/profile (`allPapersForPart` in `papers-ui.js` / `allPapersCatalogueFor` in `server.js` - the flat list of every real paper in that Part, not scoped to what any one student is sitting or has taken). Anyone can delete their own upload, admin can delete anyone's. Files are stored the same way as forum attachments and profile pictures (see `storage.js`), served only to logged-in members via `/api/resources/:id/download`.
 
 ## Data
 
-Sign-ups, pairings, forum posts/replies, resources, calendar events, and grifflove are stored as JSON files in `data/`. No database setup required. This is fine for a small network; if it outgrows a single JSON file, swap in a real database later - the API routes in `server.js` are the only place that would need to change.
+Sign-ups, pairings, forum posts/replies, resources, calendar events, and grifflove all go through `db.js` (see "Deploying to Vercel" above) - locally that's JSON files in `data/`, no setup required; on Vercel it's Postgres. Every route in `server.js` calls the same `readJson`/`writeJson` either way.

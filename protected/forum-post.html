@@ -94,7 +94,7 @@
           </div>
           <div class="hint">Asked by ${escapeHtml(post.author.name)}${post.author.isAnonymous ? ' (anonymous)' : ''} &middot; ${timeAgo(post.createdAt)}</div>
           ${post.body ? `<p>${escapeHtml(post.body)}</p>` : ''}
-          ${post.attachmentFilename ? `<div style="margin-top:0.4rem;"><a href="/api/file/${post.attachmentFilename}?name=${encodeURIComponent(post.attachmentOriginalName)}">&#128206; ${escapeHtml(post.attachmentOriginalName)}</a></div>` : ''}
+          ${post.attachmentFilename ? `<div style="margin-top:0.4rem;"><a href="/api/forum/attachment/post/${post.id}">&#128206; ${escapeHtml(post.attachmentOriginalName)}</a></div>` : ''}
         </div>
       `;
 
@@ -108,7 +108,7 @@
               ${r.canDelete ? `<button class="small-btn" data-delete-reply="${r.id}">Delete</button>` : ''}
             </div>
             <p>${escapeHtml(r.body)}</p>
-            ${r.attachmentFilename ? `<div style="margin-top:0.4rem;"><a href="/api/file/${r.attachmentFilename}?name=${encodeURIComponent(r.attachmentOriginalName)}">&#128206; ${escapeHtml(r.attachmentOriginalName)}</a></div>` : ''}
+            ${r.attachmentFilename ? `<div style="margin-top:0.4rem;"><a href="/api/forum/attachment/reply/${r.id}">&#128206; ${escapeHtml(r.attachmentOriginalName)}</a></div>` : ''}
           </div>
         `).join('');
       }
