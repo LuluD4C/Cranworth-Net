@@ -5,3 +5,6 @@ uploads/
 .vercel
 .env
 .env.local
+
+.vercel
+.env*

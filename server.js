@@ -12,6 +12,21 @@ const { readJson, writeJson } = db;
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Express 4 has no built-in handling for a rejected promise in an async route
+// handler - left alone, that would crash the entire process on any
+// unexpected error (a DB hiccup, a storage backend outage, ...), taking the
+// whole site down for every user over one bad request. This wraps every
+// async handler passed to app.get/post/put/delete so a rejection reaches the
+// error-handling middleware at the bottom of this file instead of the
+// process itself.
+['get', 'post', 'put', 'delete'].forEach((method) => {
+  const original = app[method].bind(app);
+  app[method] = (routePath, ...handlers) => original(routePath, ...handlers.map((handler) => {
+    if (handler.constructor.name !== 'AsyncFunction') return handler;
+    return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
+  }));
+});
+
 const STUDENTS_FILE = 'students';
 const PAIRINGS_FILE = 'pairings';
 const ADMIN_CONFIG_FILE = 'admin-config';
@@ -1033,6 +1048,15 @@ app.get('/api/leaderboard/grifflove', requireMemberApi, async (req, res) => {
     .sort((a, b) => b.count - a.count);
 
   res.json({ sent: toRows(sentCounts), received: toRows(receivedCounts) });
+});
+
+// Last resort: any error that reaches here (including ones caught by the
+// async-handler wrapper above) gets a clean JSON response instead of
+// crashing the server or hanging the request.
+app.use((err, req, res, next) => {
+  console.error(err);
+  if (res.headersSent) return next(err);
+  res.status(500).json({ error: 'Something went wrong on the server.' });
 });
 
 // Vercel invokes the exported app directly per-request rather than listening

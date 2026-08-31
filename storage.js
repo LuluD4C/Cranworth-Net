@@ -2,11 +2,16 @@ const fs = require('fs');
 const path = require('path');
 
 // Local disk when running on your own machine; Vercel Blob (private access -
-// never a public URL) when BLOB_READ_WRITE_TOKEN is set in production. Either
-// way, callers get back the same kind of opaque filename to store on the
-// record and pass straight back into readStoredFile/deleteStoredFile - they
-// never need to know which backend is actually active.
-const USE_BLOB = !!process.env.BLOB_READ_WRITE_TOKEN;
+// never a public URL) when connected in production. Either way, callers get
+// back the same kind of opaque filename to store on the record and pass
+// straight back into readStoredFile/deleteStoredFile - they never need to
+// know which backend is actually active.
+//
+// Vercel's Blob integration doesn't always inject BLOB_READ_WRITE_TOKEN - its
+// newer OIDC-based auth instead provides BLOB_STORE_ID plus a short-lived
+// VERCEL_OIDC_TOKEN that the @vercel/blob SDK picks up on its own. Either
+// credential style means Blob is connected, so check for both.
+const USE_BLOB = !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
 
 if (!USE_BLOB && !fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
