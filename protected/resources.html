@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tripos Resources - Cranworth Network</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Lora:wght@500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand-group"><img src="/images/society-crest.jpg" alt="Cranworth Law Society crest" class="brand-crest" /><div class="brand">Cranworth <span>Network</span></div></div>
+    <nav>
+      <a href="/index.html">Home</a>
+      <a href="/signup.html" id="signup-link">Sign Up</a>
+      <a href="#" id="session-link">Log out</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Tripos Resources</h1>
+    <p class="subtitle">Notes, past papers, and anything else worth sharing - organised by year group. Ask in the <a href="/forum.html">forum</a> or the <a href="/directory.html">directory</a> if you want more detail on anything here.</p>
+
+    <div class="tab-row" id="tabs"></div>
+    <div id="area-content"></div>
+
+    <h2>Share something</h2>
+    <div id="upload-message"></div>
+
+    <form id="upload-form" class="card" enctype="multipart/form-data">
+      <div>
+        <label for="title">Title</label>
+        <input type="text" id="title" name="title" placeholder="e.g. Land Law - trusts of the family home summary" required />
+      </div>
+      <div>
+        <label for="part">Where does this belong?</label>
+        <select id="part" name="part" required>
+          <option value="part_ia">For Freshers (Part IA)</option>
+          <option value="part_ib">For Second Years (Part IB)</option>
+          <option value="part_ii">For Third Years (Part II)</option>
+          <option value="general">General</option>
+        </select>
+      </div>
+      <div id="papers-section"></div>
+      <div>
+        <label for="file">File <span class="hint">PDF, Word, PowerPoint, text, or image - up to 15MB</span></label>
+        <input type="file" id="file" name="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.jpg,.jpeg,.png" required />
+      </div>
+      <button type="submit" class="btn">Upload</button>
+    </form>
+  </main>
+
+  <footer>Cranworth Network &middot; run by and for Cranworth Law members</footer>
+
+  <script src="/nav.js"></script>
+  <script src="/papers-ui.js"></script>
+  <script src="/confirm-helper.js"></script>
+  <script>
+    const AREAS = [
+      { part: 'part_ia', label: 'For Freshers', sub: 'Part IA' },
+      { part: 'part_ib', label: 'For Second Years', sub: 'Part IB' },
+      { part: 'part_ii', label: 'For Third Years', sub: 'Part II' },
+      { part: 'general', label: 'General', sub: '' },
+    ];
+
+    let activeTab = 'part_ia';
+    let resources = [];
+
+    const uploadForm = document.getElementById('upload-form');
+    const uploadMessage = document.getElementById('upload-message');
+    const partSelect = document.getElementById('part');
+    const papersSection = document.getElementById('papers-section');
+    const tabsEl = document.getElementById('tabs');
+    const areaContent = document.getElementById('area-content');
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str ?? '';
+      return div.innerHTML;
+    }
+
+    function formatSize(bytes) {
+      if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    async function renderPapersField() {
+      if (partSelect.value === 'general') {
+        papersSection.innerHTML = '';
+        return;
+      }
+      const cat = await loadPapersCatalogue();
+      const list = allPapersForPart(cat, partSelect.value);
+      papersSection.innerHTML = `
+        <div>
+          <label>Which paper(s) is this about? <span class="hint">optional - leave unticked if it's general advice for this Part</span></label>
+          ${paperCheckboxesHtml('papers', list)}
+        </div>
+      `;
+    }
+
+    function renderTabs() {
+      tabsEl.innerHTML = AREAS.map((a) => `
+        <button type="button" class="tab-btn ${a.part === activeTab ? 'active' : ''}" data-tab="${a.part}">${a.label}${a.sub ? ` (${a.sub})` : ''}</button>
+      `).join('');
+    }
+
+    function resourceCardHtml(r) {
+      return `
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:start;">
+            <a href="/api/file/${r.filename}?name=${encodeURIComponent(r.originalName)}" style="font-weight:700; color: var(--magenta-dark); text-decoration:none;">${escapeHtml(r.title)}</a>
+            ${r.canDelete ? `<button class="small-btn" data-delete-resource="${r.id}">Delete</button>` : ''}
+          </div>
+          <div class="hint">Shared by ${escapeHtml(r.uploaderName)} &middot; ${escapeHtml(r.originalName)} (${formatSize(r.fileSize)}) &middot; ${new Date(r.createdAt).toLocaleString()}</div>
+          ${r.papers.length ? `<div style="margin-top:0.4rem;">${r.papers.map((p) => `<span class="tag">${escapeHtml(p)}</span>`).join('')}</div>` : ''}
+        </div>
+      `;
+    }
+
+    function renderContent() {
+      let html = '';
+      const items = resources.filter((r) => r.part === activeTab);
+      if (items.length === 0) {
+        html += '<p class="empty">Nothing uploaded here yet - be the first to share something useful.</p>';
+      } else {
+        html += items.map(resourceCardHtml).join('');
+      }
+      areaContent.innerHTML = html;
+    }
+
+    async function loadResources() {
+      const res = await fetch('/api/resources');
+      if (res.status === 401) {
+        window.location.href = '/member-login.html';
+        return;
+      }
+      resources = await res.json();
+      renderTabs();
+      renderContent();
+    }
+
+    partSelect.addEventListener('change', renderPapersField);
+    renderPapersField();
+
+    tabsEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-tab]');
+      if (!btn) return;
+      activeTab = btn.dataset.tab;
+      renderTabs();
+      renderContent();
+    });
+
+    uploadForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      uploadMessage.innerHTML = '';
+
+      try {
+        const res = await fetch('/api/resources', {
+          method: 'POST',
+          body: new FormData(uploadForm),
+        });
+
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.error || 'Something went wrong.');
+        }
+
+        activeTab = partSelect.value;
+        uploadForm.reset();
+        await renderPapersField();
+        loadResources();
+      } catch (err) {
+        uploadMessage.innerHTML = `<div class="msg error">${err.message}</div>`;
+      }
+    });
+
+    document.addEventListener('click', async (e) => {
+      if (e.target.dataset.deleteResource) {
+        confirmClick(e.target, 'Really delete?', async () => {
+          await fetch(`/api/resources/${e.target.dataset.deleteResource}`, { method: 'DELETE' });
+          loadResources();
+        });
+      }
+    });
+
+    loadResources();
+  </script>
+</body>
+</html>

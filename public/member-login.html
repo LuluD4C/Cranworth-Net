@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Log In - Cranworth Network</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Lora:wght@500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand-group"><img src="/images/society-crest.jpg" alt="Cranworth Law Society crest" class="brand-crest" /><div class="brand">Cranworth <span>Network</span></div></div>
+    <nav>
+      <a href="index.html">Home</a>
+      <a href="signup.html" id="signup-link">Sign Up</a>
+      <a href="#" id="session-link">Log in</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Log in</h1>
+    <p class="subtitle">Use the CRSID and password you signed up with to view the directory.</p>
+
+    <div id="message"></div>
+
+    <form id="login-form" class="card" style="max-width: 360px;">
+      <div>
+        <label for="crsid">CRSID</label>
+        <input type="text" id="crsid" name="crsid" placeholder="ab1234" required />
+      </div>
+      <div>
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" required />
+      </div>
+      <button type="submit" class="btn">Log in</button>
+    </form>
+
+    <p class="subtitle">Not signed up yet? <a href="signup.html">Join the network</a>.</p>
+  </main>
+
+  <footer>Cranworth Network &middot; run by and for Cranworth Law members &middot; <a href="admin-login.html" style="color: inherit;">admin</a></footer>
+
+  <script src="nav.js"></script>
+  <script>
+    const form = document.getElementById('login-form');
+    const message = document.getElementById('message');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      message.innerHTML = '';
+
+      const crsid = document.getElementById('crsid').value;
+      const password = document.getElementById('password').value;
+
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ crsid, password }),
+      });
+
+      if (res.ok) {
+        window.location.href = '/directory.html';
+      } else {
+        const err = await res.json();
+        message.innerHTML = `<div class="msg error">${err.error || 'Incorrect CRSID or password.'}</div>`;
+      }
+    });
+  </script>
+</body>
+</html>

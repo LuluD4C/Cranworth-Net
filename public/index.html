@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cranworth Network</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Lora:wght@500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand-group"><img src="/images/society-crest.jpg" alt="Cranworth Law Society crest" class="brand-crest" /><div class="brand">Cranworth <span>Network</span></div></div>
+    <nav>
+      <a href="index.html" class="active">Home</a>
+      <a href="signup.html" id="signup-link">Sign Up</a>
+      <a href="#" id="session-link">Log in</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <h1>Ask someone who's already been through it.</h1>
+      <p>
+        A small peer network for Cranworth Law members. Sign up in two minutes to offer
+        or ask for advice on anything - paper choices, careers, supervisions,
+        what a paper is actually like, or whatever else comes up - from students
+        who've already been there.
+      </p>
+      <div class="actions">
+        <a href="signup.html" class="btn">Sign Up</a>
+        <a href="directory.html" class="btn secondary">Browse Directory</a>
+      </div>
+    </div>
+
+    <h2>How it works</h2>
+    <div class="steps">
+      <div class="card step">
+        <strong>Sign up</strong>
+        <p>Tell us your year, the papers you've taken, and what you can help with or want advice on.</p>
+      </div>
+      <div class="card step">
+        <strong>Get found, or find someone</strong>
+        <p>Browse the directory for people who can help, or post in the forum for anyone to answer.</p>
+      </div>
+      <div class="card step">
+        <strong>Connect</strong>
+        <p>Reach out directly, ask in the forum, or get matched with someone by the network organiser.</p>
+      </div>
+    </div>
+
+    <h2>Why this exists</h2>
+    <div class="quote-box">
+      <img src="/images/column.png" class="quote-column quote-column-left" alt="" aria-hidden="true" />
+      <p>
+        Most things are easier with a five-minute conversation with someone who's already
+        been through it - choosing a paper, weighing up a career path, or just how to
+        survive a supervision. This network makes it simple to find that person - no
+        more relying on who happens to be in your staircase, or who you bumped into in Dbar.
+      </p>
+      <img src="/images/column.png" class="quote-column quote-column-right" alt="" aria-hidden="true" />
+    </div>
+
+    <h2>Meet the Committee</h2>
+    <div id="committee-rows"></div>
+  </main>
+
+  <footer>Cranworth Network &middot; run by and for Cranworth Law members</footer>
+
+  <script src="nav.js"></script>
+  <script src="committee-data.js"></script>
+  <script>
+    document.getElementById('committee-rows').innerHTML = committeeRowsHtml();
+  </script>
+</body>
+</html>

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin - Cranworth Network</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Lora:wght@500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand-group"><img src="/images/society-crest.jpg" alt="Cranworth Law Society crest" class="brand-crest" /><div class="brand">Cranworth <span>Network</span></div></div>
+    <nav>
+      <a href="/index.html">Home</a>
+      <a href="/signup.html">Sign Up</a>
+      <a href="/directory.html">Directory</a>
+      <a href="/forum.html">General Forum</a>
+      <a href="/admin.html" class="active">Admin</a>
+      <a href="#" id="logout-link">Log out</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Admin</h1>
+    <p class="subtitle">Manage sign-ups and record pairings.</p>
+
+    <h2>Create a pairing</h2>
+    <div class="card">
+      <div class="pairing-form">
+        <div>
+          <label for="student-a-select">Looking for advice</label>
+          <select id="student-a-select"></select>
+        </div>
+        <div>
+          <label for="student-b-select">Offering advice</label>
+          <select id="student-b-select"></select>
+        </div>
+        <button class="btn" id="pair-btn" type="button">Pair</button>
+      </div>
+      <div id="pair-message" style="margin-top:1rem;"></div>
+    </div>
+
+    <h2>Current pairings</h2>
+    <table id="pairings-table">
+      <thead>
+        <tr><th>Looking for advice</th><th>Offering advice</th><th>Created</th><th></th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <h2>All sign-ups</h2>
+    <table id="students-table">
+      <thead>
+        <tr><th>Name</th><th>CRSID</th><th>Year</th><th>Papers</th><th>Career</th><th>Open to Qs</th><th></th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </main>
+
+  <footer>Cranworth Network &middot; run by and for Cranworth Law members</footer>
+
+  <script src="/confirm-helper.js"></script>
+  <script>
+    const YEAR_LABELS = { part_ia: 'Part IA', part_ib: 'Part IB', part_ii: 'Part II', year_abroad: 'Year Abroad', non_law: 'Non-Law' };
+    const CAREER_LABELS = { undecided: 'Undecided', commercial: 'Commercial', bar: 'Bar', postgrad: 'Postgraduate study', escaping_law: 'Escaping law' };
+
+    const studentASelect = document.getElementById('student-a-select');
+    const studentBSelect = document.getElementById('student-b-select');
+    const pairBtn = document.getElementById('pair-btn');
+    const pairMessage = document.getElementById('pair-message');
+    const pairingsBody = document.querySelector('#pairings-table tbody');
+    const studentsBody = document.querySelector('#students-table tbody');
+    const logoutLink = document.getElementById('logout-link');
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str ?? '';
+      return div.innerHTML;
+    }
+
+    function handleUnauthorized(res) {
+      if (res.status === 401) {
+        window.location.href = '/admin-login.html';
+        return true;
+      }
+      return false;
+    }
+
+    async function loadStudents() {
+      const res = await fetch('/api/admin/students');
+      if (handleUnauthorized(res)) return;
+      const allStudents = await res.json();
+
+      const optionsHtml = (list) => list.map((s) =>
+        `<option value="${s.id}">${escapeHtml(s.name)} - ${YEAR_LABELS[s.year] || s.year} (${escapeHtml(s.papersSitting.join(', '))})</option>`
+      ).join('');
+
+      studentASelect.innerHTML = optionsHtml(allStudents) || '<option value="">No sign-ups yet</option>';
+      studentBSelect.innerHTML = optionsHtml(allStudents) || '<option value="">No sign-ups yet</option>';
+
+      studentsBody.innerHTML = allStudents.map((s) => `
+        <tr>
+          <td>${escapeHtml(s.name)}</td>
+          <td>${escapeHtml(s.crsid)}</td>
+          <td>${YEAR_LABELS[s.year] || s.year}</td>
+          <td>${escapeHtml(s.papersSitting.join(', '))}<br><span class="hint">Taken: ${escapeHtml(s.papersTaken.join(', '))}</span></td>
+          <td>${CAREER_LABELS[s.careerInterest] || 'Undecided'}</td>
+          <td>${s.openToQuestions ? 'Yes' : 'No'}</td>
+          <td>
+            <button class="small-btn" data-reset-password="${s.id}" style="color: var(--magenta-dark);">Reset password</button>
+            <button class="small-btn" data-delete-student="${s.id}">Remove</button>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="7" class="empty">No sign-ups yet.</td></tr>';
+    }
+
+    async function loadPairings() {
+      const res = await fetch('/api/pairings');
+      if (handleUnauthorized(res)) return;
+      const pairings = await res.json();
+
+      pairingsBody.innerHTML = pairings.map((p) => `
+        <tr>
+          <td>${p.studentA ? escapeHtml(p.studentA.name) : 'Unknown'}</td>
+          <td>${p.studentB ? escapeHtml(p.studentB.name) : 'Unknown'}</td>
+          <td>${new Date(p.createdAt).toLocaleDateString()}</td>
+          <td><button class="small-btn" data-delete-pairing="${p.id}">Remove</button></td>
+        </tr>
+      `).join('') || '<tr><td colspan="4" class="empty">No pairings yet.</td></tr>';
+    }
+
+    pairBtn.addEventListener('click', async () => {
+      pairMessage.innerHTML = '';
+      const studentAId = studentASelect.value;
+      const studentBId = studentBSelect.value;
+
+      if (!studentAId || !studentBId) {
+        pairMessage.innerHTML = '<div class="msg error">Need two students to pair.</div>';
+        return;
+      }
+      if (studentAId === studentBId) {
+        pairMessage.innerHTML = '<div class="msg error">Pick two different students.</div>';
+        return;
+      }
+
+      const res = await fetch('/api/pairings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ studentAId, studentBId }),
+      });
+      if (handleUnauthorized(res)) return;
+
+      if (res.ok) {
+        pairMessage.innerHTML = '<div class="msg success">Paired.</div>';
+        loadPairings();
+      } else {
+        pairMessage.innerHTML = '<div class="msg error">Something went wrong.</div>';
+      }
+    });
+
+    document.addEventListener('click', async (e) => {
+      if (e.target.dataset.deletePairing) {
+        const res = await fetch(`/api/pairings/${e.target.dataset.deletePairing}`, { method: 'DELETE' });
+        if (handleUnauthorized(res)) return;
+        loadPairings();
+      }
+      if (e.target.dataset.deleteStudent) {
+        confirmClick(e.target, 'Really remove?', async () => {
+          const res = await fetch(`/api/admin/students/${e.target.dataset.deleteStudent}`, { method: 'DELETE' });
+          if (handleUnauthorized(res)) return;
+          loadStudents();
+        });
+      }
+      if (e.target.dataset.resetPassword) {
+        const cell = e.target.closest('td');
+        cell.innerHTML = `
+          <input type="text" data-new-password placeholder="New password (6+ chars)" style="width:150px;" />
+          <button class="small-btn" data-save-password="${e.target.dataset.resetPassword}">Save</button>
+          <button class="small-btn" data-cancel-password>Cancel</button>
+        `;
+      }
+      if (e.target.dataset.cancelPassword) {
+        loadStudents();
+      }
+      if (e.target.dataset.savePassword) {
+        const cell = e.target.closest('td');
+        const newPassword = cell.querySelector('[data-new-password]').value;
+        if (newPassword.length < 6) {
+          alert('Password must be at least 6 characters.');
+          return;
+        }
+        const res = await fetch(`/api/admin/students/${e.target.dataset.savePassword}/reset-password`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: newPassword }),
+        });
+        if (handleUnauthorized(res)) return;
+        alert(res.ok ? 'Password reset. Let them know the new password.' : 'Something went wrong.');
+        loadStudents();
+      }
+    });
+
+    logoutLink.addEventListener('click', async (e) => {
+      e.preventDefault();
+      await fetch('/api/admin/logout', { method: 'POST' });
+      window.location.href = '/admin-login.html';
+    });
+
+    loadStudents();
+    loadPairings();
+  </script>
+</body>
+</html>

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Question - Cranworth Network</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Lora:wght@500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand-group"><img src="/images/society-crest.jpg" alt="Cranworth Law Society crest" class="brand-crest" /><div class="brand">Cranworth <span>Network</span></div></div>
+    <nav>
+      <a href="/index.html">Home</a>
+      <a href="/signup.html" id="signup-link">Sign Up</a>
+      <a href="#" id="session-link">Log out</a>
+    </nav>
+  </header>
+
+  <main>
+    <p><a href="/forum.html">&larr; Back to all questions</a></p>
+
+    <div id="message"></div>
+    <div id="post"></div>
+
+    <h2>Replies</h2>
+    <div id="replies"></div>
+
+    <div class="card">
+      <form id="reply-form" enctype="multipart/form-data">
+        <div>
+          <label for="reply-body">Post a reply</label>
+          <textarea id="reply-body" name="body" required></textarea>
+        </div>
+        <div>
+          <label for="reply-attachment">Attach a file <span class="hint">optional - up to 15MB</span></label>
+          <input type="file" id="reply-attachment" name="attachment" accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.jpg,.jpeg,.png" />
+        </div>
+        <div class="radio-group">
+          <label><input type="checkbox" id="reply-anonymous" name="anonymous" /> Reply anonymously <span class="hint">other members won't see your name</span></label>
+        </div>
+        <button type="submit" class="btn">Reply</button>
+      </form>
+    </div>
+  </main>
+
+  <footer>Cranworth Network &middot; run by and for Cranworth Law members</footer>
+
+  <script src="/nav.js"></script>
+  <script src="/confirm-helper.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const postId = params.get('id');
+
+    const message = document.getElementById('message');
+    const postEl = document.getElementById('post');
+    const repliesEl = document.getElementById('replies');
+    const replyForm = document.getElementById('reply-form');
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str ?? '';
+      return div.innerHTML;
+    }
+
+    function timeAgo(iso) {
+      return new Date(iso).toLocaleString();
+    }
+
+    async function loadPost() {
+      if (!postId) {
+        postEl.innerHTML = '<p class="empty">No question specified.</p>';
+        return;
+      }
+
+      const res = await fetch(`/api/forum/posts/${postId}`);
+      if (res.status === 401) {
+        window.location.href = '/member-login.html';
+        return;
+      }
+      if (!res.ok) {
+        postEl.innerHTML = '<p class="empty">That question could not be found.</p>';
+        return;
+      }
+      const post = await res.json();
+
+      postEl.innerHTML = `
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:start;">
+            <h1 style="margin:0;">${escapeHtml(post.title)}</h1>
+            ${post.canDelete ? `<button class="small-btn" data-delete-post="${post.id}">Delete</button>` : ''}
+          </div>
+          <div class="hint">Asked by ${escapeHtml(post.author.name)}${post.author.isAnonymous ? ' (anonymous)' : ''} &middot; ${timeAgo(post.createdAt)}</div>
+          ${post.body ? `<p>${escapeHtml(post.body)}</p>` : ''}
+          ${post.attachmentFilename ? `<div style="margin-top:0.4rem;"><a href="/api/file/${post.attachmentFilename}?name=${encodeURIComponent(post.attachmentOriginalName)}">&#128206; ${escapeHtml(post.attachmentOriginalName)}</a></div>` : ''}
+        </div>
+      `;
+
+      if (post.replies.length === 0) {
+        repliesEl.innerHTML = '<p class="empty">No replies yet - be the first to answer.</p>';
+      } else {
+        repliesEl.innerHTML = post.replies.map((r) => `
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:start;">
+              <div class="hint">${escapeHtml(r.author.name)}${r.author.isAnonymous ? ' (anonymous)' : ''} &middot; ${timeAgo(r.createdAt)}</div>
+              ${r.canDelete ? `<button class="small-btn" data-delete-reply="${r.id}">Delete</button>` : ''}
+            </div>
+            <p>${escapeHtml(r.body)}</p>
+            ${r.attachmentFilename ? `<div style="margin-top:0.4rem;"><a href="/api/file/${r.attachmentFilename}?name=${encodeURIComponent(r.attachmentOriginalName)}">&#128206; ${escapeHtml(r.attachmentOriginalName)}</a></div>` : ''}
+          </div>
+        `).join('');
+      }
+    }
+
+    replyForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      message.innerHTML = '';
+
+      try {
+        const res = await fetch(`/api/forum/posts/${postId}/replies`, {
+          method: 'POST',
+          body: new FormData(replyForm),
+        });
+
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.error || 'Something went wrong.');
+        }
+
+        replyForm.reset();
+        loadPost();
+      } catch (err) {
+        message.innerHTML = `<div class="msg error">${err.message}</div>`;
+      }
+    });
+
+    document.addEventListener('click', async (e) => {
+      if (e.target.dataset.deletePost) {
+        confirmClick(e.target, 'Really delete?', async () => {
+          const res = await fetch(`/api/forum/posts/${e.target.dataset.deletePost}`, { method: 'DELETE' });
+          if (!res.ok) {
+            if (res.status === 401) {
+              window.location.href = '/member-login.html';
+              return;
+            }
+            const err = await res.json().catch(() => ({}));
+            alert(err.error || 'Could not delete that question.');
+            return;
+          }
+          window.location.href = '/forum.html';
+        });
+      }
+      if (e.target.dataset.deleteReply) {
+        confirmClick(e.target, 'Really delete?', async () => {
+          const res = await fetch(`/api/forum/replies/${e.target.dataset.deleteReply}`, { method: 'DELETE' });
+          if (!res.ok) {
+            if (res.status === 401) {
+              window.location.href = '/member-login.html';
+              return;
+            }
+            const err = await res.json().catch(() => ({}));
+            alert(err.error || 'Could not delete that reply.');
+            return;
+          }
+          loadPost();
+        });
+      }
+    });
+
+    loadPost();
+  </script>
+</body>
+</html>

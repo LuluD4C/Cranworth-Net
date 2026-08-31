@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meet the Committee - Cranworth Network</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Lora:wght@500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="wide-page">
+  <header>
+    <div class="brand-group"><img src="/images/society-crest.jpg" alt="Cranworth Law Society crest" class="brand-crest" /><div class="brand">Cranworth <span>Network</span></div></div>
+    <nav>
+      <a href="index.html">Home</a>
+      <a href="signup.html" id="signup-link">Sign Up</a>
+      <a href="#" id="session-link">Log in</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Meet the Committee</h1>
+    <p class="subtitle">The Cranworth Law Society committee for this year.</p>
+
+    <div id="committee-rows"></div>
+  </main>
+
+  <footer>Cranworth Network &middot; run by and for Cranworth Law members</footer>
+
+  <script src="nav.js"></script>
+  <script src="committee-data.js"></script>
+  <script>
+    document.getElementById('committee-rows').innerHTML = committeeRowsHtml();
+  </script>
+</body>
+</html>

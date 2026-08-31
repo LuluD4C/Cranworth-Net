@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calendar - Cranworth Network</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Lora:wght@500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="wide-page">
+  <header>
+    <div class="brand-group"><img src="/images/society-crest.jpg" alt="Cranworth Law Society crest" class="brand-crest" /><div class="brand">Cranworth <span>Network</span></div></div>
+    <nav>
+      <a href="/index.html">Home</a>
+      <a href="/signup.html" id="signup-link">Sign Up</a>
+      <a href="#" id="session-link">Log out</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Calendar</h1>
+    <p class="subtitle">Cranworth Law Society events. Click a day to see what's on.</p>
+
+    <div class="calendar-header">
+      <button type="button" class="calendar-nav-btn" id="prev-month">&larr; Prev</button>
+      <h2 id="month-label"></h2>
+      <button type="button" class="calendar-nav-btn" id="next-month">Next &rarr;</button>
+    </div>
+
+    <div class="calendar-grid" id="calendar-grid"></div>
+
+    <div id="day-panel"></div>
+  </main>
+
+  <footer>Cranworth Network &middot; run by and for Cranworth Law members</footer>
+
+  <script src="/nav.js"></script>
+  <script src="/confirm-helper.js"></script>
+  <script>
+    const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    const today = new Date();
+    let viewYear = today.getFullYear();
+    let viewMonth = today.getMonth();
+    let selectedDate = null;
+    let events = [];
+    let isAdmin = false;
+    let editingId = null;
+
+    const monthLabel = document.getElementById('month-label');
+    const gridEl = document.getElementById('calendar-grid');
+    const dayPanel = document.getElementById('day-panel');
+
+    function pad(n) {
+      return String(n).padStart(2, '0');
+    }
+
+    function dateKey(y, m, d) {
+      return `${y}-${pad(m + 1)}-${pad(d)}`;
+    }
+
+    function todayKey() {
+      return dateKey(today.getFullYear(), today.getMonth(), today.getDate());
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str ?? '';
+      return div.innerHTML;
+    }
+
+    function formatDateLong(key) {
+      const [y, m, d] = key.split('-').map(Number);
+      return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    function renderCalendar() {
+      monthLabel.textContent = `${MONTH_NAMES[viewMonth]} ${viewYear}`;
+
+      const firstWeekday = new Date(viewYear, viewMonth, 1).getDay();
+      const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+      const tKey = todayKey();
+
+      let html = DAY_LABELS.map((d) => `<div class="calendar-day-label">${d}</div>`).join('');
+      for (let i = 0; i < firstWeekday; i++) {
+        html += '<div class="calendar-day empty"></div>';
+      }
+      for (let day = 1; day <= daysInMonth; day++) {
+        const key = dateKey(viewYear, viewMonth, day);
+        const dayEvents = events.filter((e) => e.date === key);
+        const classes = ['calendar-day'];
+        if (key === tKey) classes.push('today');
+        if (key === selectedDate) classes.push('selected');
+        html += `
+          <div class="${classes.join(' ')}" data-date="${key}">
+            <div class="calendar-day-number">${day}</div>
+            ${dayEvents.map((e) => `<div class="calendar-event-pill">${escapeHtml(e.title)}</div>`).join('')}
+          </div>
+        `;
+      }
+      gridEl.innerHTML = html;
+    }
+
+    function renderDayPanel() {
+      if (!selectedDate) {
+        dayPanel.innerHTML = '';
+        return;
+      }
+
+      const dayEvents = events.filter((e) => e.date === selectedDate);
+
+      let html = `<h2>${formatDateLong(selectedDate)}</h2>`;
+
+      if (dayEvents.length === 0) {
+        html += '<p class="empty">Nothing scheduled for this day.</p>';
+      } else {
+        html += dayEvents.map((e) => `
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:start;">
+              <strong>${escapeHtml(e.title)}</strong>
+              ${isAdmin ? `
+                <span>
+                  <button type="button" class="small-btn" data-edit-event="${e.id}">Edit</button>
+                  <button type="button" class="small-btn" data-delete-event="${e.id}">Delete</button>
+                </span>
+              ` : ''}
+            </div>
+            ${e.description ? `<p>${escapeHtml(e.description)}</p>` : ''}
+          </div>
+        `).join('');
+      }
+
+      if (isAdmin) {
+        html += `
+          <div id="event-form-message"></div>
+          <form id="event-form" class="card">
+            <div>
+              <label for="event-title">Event title</label>
+              <input type="text" id="event-title" name="title" required />
+            </div>
+            <div>
+              <label for="event-description">Details <span class="hint">optional</span></label>
+              <textarea id="event-description" name="description"></textarea>
+            </div>
+            <button type="submit" class="btn">${editingId ? 'Save changes' : 'Add event'}</button>
+            ${editingId ? '<button type="button" class="btn secondary" id="cancel-edit">Cancel</button>' : ''}
+          </form>
+        `;
+      }
+
+      dayPanel.innerHTML = html;
+
+      if (isAdmin) {
+        const form = document.getElementById('event-form');
+        const messageEl = document.getElementById('event-form-message');
+
+        if (editingId) {
+          const editing = dayEvents.find((e) => e.id === editingId);
+          if (editing) {
+            form.title.value = editing.title;
+            form.description.value = editing.description;
+          }
+        }
+
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          messageEl.innerHTML = '';
+
+          const body = { title: form.title.value, date: selectedDate, description: form.description.value };
+
+          try {
+            const res = await fetch(editingId ? `/api/events/${editingId}` : '/api/events', {
+              method: editingId ? 'PUT' : 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body),
+            });
+
+            if (!res.ok) {
+              const err = await res.json();
+              throw new Error(err.error || 'Something went wrong.');
+            }
+
+            editingId = null;
+            await loadEvents();
+          } catch (err) {
+            messageEl.innerHTML = `<div class="msg error">${err.message}</div>`;
+          }
+        });
+
+        const cancelBtn = document.getElementById('cancel-edit');
+        if (cancelBtn) {
+          cancelBtn.addEventListener('click', () => {
+            editingId = null;
+            renderDayPanel();
+          });
+        }
+      }
+    }
+
+    async function loadEvents() {
+      const res = await fetch('/api/events');
+      if (res.status === 401) {
+        window.location.href = '/member-login.html';
+        return;
+      }
+      events = await res.json();
+      renderCalendar();
+      renderDayPanel();
+    }
+
+    document.getElementById('prev-month').addEventListener('click', () => {
+      viewMonth--;
+      if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+      selectedDate = null;
+      editingId = null;
+      renderCalendar();
+      renderDayPanel();
+    });
+
+    document.getElementById('next-month').addEventListener('click', () => {
+      viewMonth++;
+      if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+      selectedDate = null;
+      editingId = null;
+      renderCalendar();
+      renderDayPanel();
+    });
+
+    gridEl.addEventListener('click', (e) => {
+      const cell = e.target.closest('[data-date]');
+      if (!cell) return;
+      selectedDate = cell.dataset.date;
+      editingId = null;
+      renderCalendar();
+      renderDayPanel();
+    });
+
+    document.addEventListener('click', async (e) => {
+      if (e.target.dataset.editEvent) {
+        editingId = Number(e.target.dataset.editEvent);
+        renderDayPanel();
+      }
+      if (e.target.dataset.deleteEvent) {
+        confirmClick(e.target, 'Really delete?', async () => {
+          await fetch(`/api/events/${e.target.dataset.deleteEvent}`, { method: 'DELETE' });
+          loadEvents();
+        });
+      }
+    });
+
+    async function init() {
+      const sessionRes = await fetch('/api/session');
+      const session = await sessionRes.json();
+      isAdmin = session.isAdmin;
+      loadEvents();
+    }
+
+    init();
+  </script>
+</body>
+</html>

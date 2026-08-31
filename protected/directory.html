@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Directory - Cranworth Network</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Lora:wght@500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand-group"><img src="/images/society-crest.jpg" alt="Cranworth Law Society crest" class="brand-crest" /><div class="brand">Cranworth <span>Network</span></div></div>
+    <nav>
+      <a href="/index.html">Home</a>
+      <a href="/signup.html" id="signup-link">Sign Up</a>
+      <a href="#" id="session-link">Log out</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Directory</h1>
+    <p class="subtitle">Browse everyone on the network. Reach out directly using their preferred contact method.</p>
+
+    <div id="poke-banner"></div>
+
+    <div class="filters">
+      <input type="text" id="filter-paper" placeholder="Search by paper (e.g. Tort)" />
+      <select id="filter-year">
+        <option value="">Any year</option>
+        <option value="part_ia">Part IA</option>
+        <option value="part_ib">Part IB</option>
+        <option value="part_ii">Part II</option>
+        <option value="year_abroad">Year Abroad</option>
+        <option value="non_law">Non-Law</option>
+      </select>
+      <button class="btn" id="filter-btn" type="button">Search</button>
+    </div>
+
+    <div id="results"></div>
+  </main>
+
+  <footer>Cranworth Network &middot; run by and for Cranworth Law members</footer>
+
+  <script src="/nav.js"></script>
+  <script src="/committee-data.js"></script>
+  <script>
+    const YEAR_LABELS = { part_ia: 'Part IA', part_ib: 'Part IB', part_ii: 'Part II', year_abroad: 'Year Abroad', non_law: 'Non-Law' };
+    const CAREER_LABELS = { undecided: 'Undecided', commercial: 'Commercial', bar: 'Bar (Barrister)', postgrad: 'Postgraduate study', escaping_law: 'Escaping law' };
+
+    function careerTag(careerInterest) {
+      const key = careerInterest || 'undecided';
+      return `<span class="tag-career ${key}">${CAREER_LABELS[key] || 'Undecided'}</span>`;
+    }
+
+    const results = document.getElementById('results');
+    const pokeBanner = document.getElementById('poke-banner');
+    const paperInput = document.getElementById('filter-paper');
+    const yearSelect = document.getElementById('filter-year');
+    const filterBtn = document.getElementById('filter-btn');
+
+    let ownStudentId = null;
+    let hasShownGrifflovePopup = false;
+
+    function yearBadge(year) {
+      return `<span class="badge ${year.replace('_', '-')}">${YEAR_LABELS[year] || year}</span>`;
+    }
+
+    function showGrifflovePopup(fromName) {
+      const popup = document.createElement('div');
+      popup.className = 'grifflove-popup';
+      popup.innerHTML = `
+        <div class="griffin-wrap">
+          <img src="/images/griffin-poke.png" alt="A griffin holding a heart" />
+          <span class="griffin-heart">&#10084;&#65039;</span>
+        </div>
+        <p>${escapeHtml(fromName)} sent you grifflove &#10084;&#65039;</p>
+      `;
+      document.body.appendChild(popup);
+      popup.addEventListener('animationend', () => popup.remove());
+    }
+
+    async function loadPokes() {
+      const res = await fetch('/api/pokes');
+      if (!res.ok) return;
+      const pokes = await res.json();
+
+      if (pokes.length === 0) {
+        pokeBanner.innerHTML = '';
+        return;
+      }
+
+      if (!hasShownGrifflovePopup) {
+        hasShownGrifflovePopup = true;
+        showGrifflovePopup(pokes[0].fromName);
+      }
+
+      pokeBanner.innerHTML = `
+        <div class="poke-banner">
+          ${pokes.map((p) => `
+            <div class="poke-banner-row">
+              <span>&#10084;&#65039; <strong>${escapeHtml(p.fromName)}</strong> sent you grifflove &#10084;&#65039;</span>
+              <span>
+                <button type="button" class="poke-btn" data-poke-back="${p.fromId}" data-dismiss="${p.id}">Grifflove back</button>
+                <button type="button" class="poke-btn" data-dismiss="${p.id}">Dismiss</button>
+              </span>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function avatar(s) {
+      if (s.photoFilename) {
+        return `<img src="/api/photo/${s.photoFilename}" alt="${escapeHtml(s.name)}" class="avatar" />`;
+      }
+      const initial = s.name.trim().charAt(0).toUpperCase() || '?';
+      return `<div class="avatar avatar-placeholder">${initial}</div>`;
+    }
+
+    async function loadStudents() {
+      const params = new URLSearchParams();
+      if (paperInput.value.trim()) params.set('paper', paperInput.value.trim());
+      if (yearSelect.value) params.set('year', yearSelect.value);
+
+      const res = await fetch('/api/students?' + params.toString());
+      if (res.status === 401) {
+        window.location.href = '/member-login.html';
+        return;
+      }
+      const students = await res.json();
+
+      if (students.length === 0) {
+        results.innerHTML = '<p class="empty">No one matches yet. Try a different search, or check back once more people have signed up.</p>';
+        return;
+      }
+
+      results.innerHTML = students.map((s) => `
+        <div class="card">
+          <div style="display:flex; gap: 0.9rem; align-items:flex-start;">
+            ${avatar(s)}
+            <div style="flex:1;">
+              <div style="display:flex; justify-content:space-between; align-items:start;">
+                <strong>${escapeHtml(s.name)}${findCommitteeRole(s.name) ? ` <img src="/images/society-crest.jpg" alt="Committee: ${escapeHtml(findCommitteeRole(s.name))}" title="${escapeHtml(findCommitteeRole(s.name))}" class="badge-committee-icon" />` : ''}</strong>
+                <span>
+                  ${yearBadge(s.year)}
+                  ${ownStudentId && s.id !== ownStudentId ? `<button type="button" class="poke-btn" data-poke="${s.id}" style="margin-left:0.5rem;">&#10084;&#65039; Grifflove</button>` : ''}
+                </span>
+              </div>
+              <div style="margin: 0.5rem 0 0.3rem;">
+                ${careerTag(s.careerInterest)}
+              </div>
+              ${s.openToQuestions ? '<div class="hint" style="color:#2a6b3a; font-weight:600;">&#9679; Open to questions</div>' : ''}
+              ${s.papersSitting && s.papersSitting.length ? `<div class="hint" style="margin-top:0.4rem;">Currently sitting:</div><div style="margin-bottom: 0.5rem;">${s.papersSitting.map((p) => `<span class="tag">${escapeHtml(p)}</span>`).join('')}</div>` : ''}
+              ${s.papersTaken && s.papersTaken.length ? `<div class="hint" style="margin-top:0.4rem;">Papers taken:</div><div style="margin-bottom: 0.5rem;">${s.papersTaken.map((p) => `<span class="tag">${escapeHtml(p)}</span>`).join('')}</div>` : ''}
+              ${s.bio ? `<p style="font-size: 0.82rem; margin: 0.4rem 0;"><strong>Can help with:</strong> ${escapeHtml(s.bio)}</p>` : ''}
+              ${s.needs ? `<p style="font-size: 0.82rem; margin: 0.4rem 0;"><strong>Looking for:</strong> ${escapeHtml(s.needs)}</p>` : ''}
+              <div class="hint">CRSID: ${escapeHtml(s.crsid)}</div>
+              <div class="hint">Contact via: ${escapeHtml(s.contactPreference)}</div>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    filterBtn.addEventListener('click', loadStudents);
+    paperInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadStudents(); });
+
+    document.addEventListener('click', async (e) => {
+      if (e.target.dataset.poke) {
+        const btn = e.target;
+        btn.disabled = true;
+        const res = await fetch('/api/pokes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ toId: Number(btn.dataset.poke) }),
+        });
+        if (res.ok) {
+          btn.textContent = '❤️ Grifflove sent!';
+        } else {
+          const err = await res.json();
+          btn.textContent = err.error || 'Could not send grifflove.';
+        }
+      }
+
+      if (e.target.dataset.pokeBack) {
+        await fetch('/api/pokes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ toId: Number(e.target.dataset.pokeBack) }),
+        });
+        await fetch(`/api/pokes/${e.target.dataset.dismiss}/dismiss`, { method: 'POST' });
+        loadPokes();
+      } else if (e.target.dataset.dismiss) {
+        await fetch(`/api/pokes/${e.target.dataset.dismiss}/dismiss`, { method: 'POST' });
+        loadPokes();
+      }
+    });
+
+    async function init() {
+      const sessionRes = await fetch('/api/session');
+      const session = await sessionRes.json();
+      ownStudentId = session.studentId;
+      loadPokes();
+      loadStudents();
+    }
+
+    init();
+  </script>
+</body>
+</html>

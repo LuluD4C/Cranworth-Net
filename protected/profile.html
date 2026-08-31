@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Profile - Cranworth Network</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Lora:wght@500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand-group"><img src="/images/society-crest.jpg" alt="Cranworth Law Society crest" class="brand-crest" /><div class="brand">Cranworth <span>Network</span></div></div>
+    <nav>
+      <a href="/index.html">Home</a>
+      <a href="/signup.html" id="signup-link">Sign Up</a>
+      <a href="#" id="session-link">Log out</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>My profile</h1>
+    <p class="subtitle">This is what other members see about you in the directory (unless you've hidden your profile).</p>
+
+    <div id="message"></div>
+
+    <form id="profile-form" class="card" enctype="multipart/form-data">
+      <div>
+        <label>CRSID</label>
+        <input type="text" value="" id="crsid-display" disabled />
+      </div>
+
+      <div>
+        <label>Current profile picture</label>
+        <div id="current-photo" style="margin-bottom: 0.5rem;"></div>
+        <label for="photo">Replace picture <span class="hint">optional, JPG/PNG/WebP, max 2MB</span></label>
+        <input type="file" id="photo" name="photo" accept="image/jpeg, image/png, image/webp" />
+        <label style="font-weight: normal; margin-top: 0.5rem;">
+          <input type="checkbox" id="removePhoto" name="removePhoto" value="true" /> Remove my current picture
+        </label>
+      </div>
+
+      <div>
+        <label for="name">Full name</label>
+        <input type="text" id="name" name="name" required />
+      </div>
+
+      <div>
+        <label for="year">Year</label>
+        <select id="year" name="year" required>
+          <option value="part_ia">Part IA (1st year)</option>
+          <option value="part_ib">Part IB (2nd year)</option>
+          <option value="part_ii">Part II (3rd year)</option>
+          <option value="year_abroad">Year Abroad</option>
+          <option value="non_law">Non-Law student</option>
+        </select>
+      </div>
+
+      <div id="papers-section"></div>
+
+      <div>
+        <label for="careerInterest">What are you aiming to do currently?</label>
+        <select id="careerInterest" name="careerInterest">
+          <option value="undecided">Undecided</option>
+          <option value="commercial">Commercial</option>
+          <option value="bar">Bar (Barrister)</option>
+          <option value="postgrad">Postgraduate study</option>
+          <option value="escaping_law">Escaping law</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="bio">What can you help with? <span class="hint">optional, a short paragraph</span></label>
+        <textarea id="bio" name="bio"></textarea>
+      </div>
+
+      <div>
+        <label for="needs">What do you need? <span class="hint">optional, a short paragraph</span></label>
+        <textarea id="needs" name="needs"></textarea>
+      </div>
+
+      <div class="radio-group">
+        <label><input type="checkbox" id="openToQuestions" name="openToQuestions" /> Open to being messaged with questions</label>
+      </div>
+
+      <div>
+        <label for="contactPreference">Preferred contact method <span class="hint">optional, defaults to your Cambridge email</span></label>
+        <input type="text" id="contactPreference" name="contactPreference" placeholder="e.g. WhatsApp number, Cambridge email" />
+      </div>
+
+      <div class="radio-group">
+        <label><input type="checkbox" id="hideFromDirectory" name="hideFromDirectory" /> Hide my profile from the directory <span class="hint">you'll still have an account and can use the forum</span></label>
+      </div>
+
+      <button type="submit" class="btn">Save changes</button>
+    </form>
+  </main>
+
+  <footer>Cranworth Network &middot; run by and for Cranworth Law members</footer>
+
+  <script src="/nav.js"></script>
+  <script src="/papers-ui.js"></script>
+  <script>
+    const form = document.getElementById('profile-form');
+    const message = document.getElementById('message');
+    const currentPhoto = document.getElementById('current-photo');
+    const yearSelect = document.getElementById('year');
+    const papersSection = document.getElementById('papers-section');
+
+    yearSelect.addEventListener('change', () => {
+      renderPapersSection(papersSection, yearSelect.value);
+    });
+
+    async function loadProfile() {
+      const res = await fetch('/api/profile');
+      if (res.status === 401) {
+        window.location.href = '/member-login.html';
+        return;
+      }
+      const student = await res.json();
+
+      document.getElementById('crsid-display').value = student.crsid;
+      document.getElementById('name').value = student.name;
+      document.getElementById('year').value = student.year;
+      await renderPapersSection(papersSection, student.year, { sitting: student.papersSitting, taken: student.papersTaken });
+      document.getElementById('careerInterest').value = student.careerInterest || 'undecided';
+      document.getElementById('bio').value = student.bio || '';
+      document.getElementById('needs').value = student.needs || '';
+      document.getElementById('openToQuestions').checked = !!student.openToQuestions;
+      document.getElementById('contactPreference').value = student.contactPreference === `${student.crsid}@cam.ac.uk` ? '' : student.contactPreference;
+      document.getElementById('hideFromDirectory').checked = !!student.hideFromDirectory;
+
+      currentPhoto.innerHTML = student.photoFilename
+        ? `<img src="/api/photo/${student.photoFilename}" alt="Your profile picture" style="width:80px;height:80px;border-radius:50%;object-fit:cover;" />`
+        : '<span class="hint">No picture uploaded yet.</span>';
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      message.innerHTML = '';
+
+      try {
+        const res = await fetch('/api/profile', {
+          method: 'PUT',
+          body: new FormData(form),
+        });
+
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.error || 'Something went wrong.');
+        }
+
+        message.innerHTML = '<div class="msg success">Saved. Your directory listing is up to date.</div>';
+        document.getElementById('photo').value = '';
+        document.getElementById('removePhoto').checked = false;
+        loadProfile();
+      } catch (err) {
+        message.innerHTML = `<div class="msg error">${err.message}</div>`;
+      }
+    });
+
+    loadProfile();
+  </script>
+</body>
+</html>

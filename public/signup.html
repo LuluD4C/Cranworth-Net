@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign Up - Cranworth Network</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Lora:wght@500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand-group"><img src="/images/society-crest.jpg" alt="Cranworth Law Society crest" class="brand-crest" /><div class="brand">Cranworth <span>Network</span></div></div>
+    <nav>
+      <a href="index.html">Home</a>
+      <a href="signup.html" id="signup-link" class="active">Sign Up</a>
+      <a href="#" id="session-link">Log in</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Sign up</h1>
+    <p class="subtitle">Takes about two minutes. Your CRSID and password log you into the directory - your CRSID also appears in the directory as your contact handle.</p>
+
+    <div id="message"></div>
+
+    <form id="signup-form" class="card" enctype="multipart/form-data">
+      <div>
+        <label for="name">Full name</label>
+        <input type="text" id="name" name="name" required />
+      </div>
+
+      <div>
+        <label for="crsid">CRSID <span class="hint">e.g. ab1234</span></label>
+        <input type="text" id="crsid" name="crsid" placeholder="ab1234" required />
+      </div>
+
+      <div>
+        <label for="photo">Profile picture <span class="hint">optional, JPG/PNG/WebP, max 2MB - you can add or change this later</span></label>
+        <input type="file" id="photo" name="photo" accept="image/jpeg, image/png, image/webp" />
+      </div>
+
+      <div>
+        <label for="password">Choose a password <span class="hint">at least 6 characters - this logs you into the directory</span></label>
+        <input type="password" id="password" name="password" minlength="6" required />
+      </div>
+
+      <div>
+        <label for="year">Year</label>
+        <select id="year" name="year" required>
+          <option value="" disabled selected>Choose your year&hellip;</option>
+          <option value="part_ia">Part IA (1st year)</option>
+          <option value="part_ib">Part IB (2nd year)</option>
+          <option value="part_ii">Part II (3rd year)</option>
+          <option value="year_abroad">Year Abroad</option>
+          <option value="non_law">Non-Law student</option>
+        </select>
+      </div>
+
+      <div id="papers-section"></div>
+
+      <div>
+        <label for="careerInterest">What are you aiming to do currently? <span class="hint">you can change this later</span></label>
+        <select id="careerInterest" name="careerInterest">
+          <option value="undecided" selected>Undecided</option>
+          <option value="commercial">Commercial</option>
+          <option value="bar">Bar (Barrister)</option>
+          <option value="postgrad">Postgraduate study</option>
+          <option value="escaping_law">Escaping law</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="bio">What can you help with? <span class="hint">optional, a short paragraph - you can edit this later</span></label>
+        <textarea id="bio" name="bio" placeholder="e.g. Happy to talk through Land Law reading lists, or share what Tort supervisions are actually like"></textarea>
+      </div>
+
+      <div>
+        <label for="needs">What do you need? <span class="hint">optional, a short paragraph - you can edit this later</span></label>
+        <textarea id="needs" name="needs" placeholder="e.g. Not sure whether to pick EU Law vs Family Law, or looking for mock interview practice"></textarea>
+      </div>
+
+      <div class="radio-group">
+        <label><input type="checkbox" id="openToQuestions" name="openToQuestions" checked /> Open to being messaged with questions</label>
+      </div>
+
+      <div>
+        <label for="contactPreference">Preferred contact method <span class="hint">optional, defaults to your Cambridge email</span></label>
+        <input type="text" id="contactPreference" name="contactPreference" placeholder="e.g. WhatsApp number, Cambridge email" />
+      </div>
+
+      <div class="radio-group">
+        <label><input type="checkbox" id="hideFromDirectory" name="hideFromDirectory" /> Hide my profile from the directory <span class="hint">you'll still have an account and can use the forum - you just won't appear when others browse or search</span></label>
+      </div>
+
+      <button type="submit" class="btn">Submit</button>
+    </form>
+
+    <p class="subtitle">Already signed up? <a href="member-login.html">Log in</a>.</p>
+  </main>
+
+  <footer>Cranworth Network &middot; run by and for Cranworth Law members</footer>
+
+  <script src="nav.js"></script>
+  <script src="papers-ui.js"></script>
+  <script>
+    const form = document.getElementById('signup-form');
+    const message = document.getElementById('message');
+    const yearSelect = document.getElementById('year');
+    const papersSection = document.getElementById('papers-section');
+
+    yearSelect.addEventListener('change', () => {
+      renderPapersSection(papersSection, yearSelect.value);
+    });
+    renderPapersSection(papersSection, '');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      message.innerHTML = '';
+
+      try {
+        const res = await fetch('/api/signup', {
+          method: 'POST',
+          body: new FormData(form),
+        });
+
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.error || 'Something went wrong.');
+        }
+
+        message.innerHTML = '<div class="msg success">Thanks - you\'re on the network and logged in. Head to the <a href="directory.html">directory</a>.</div>';
+        form.reset();
+        renderPapersSection(papersSection, '');
+      } catch (err) {
+        message.innerHTML = `<div class="msg error">${err.message}</div>`;
+      }
+    });
+  </script>
+</body>
+</html>

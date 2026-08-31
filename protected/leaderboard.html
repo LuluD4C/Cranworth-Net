@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Leaderboard - Cranworth Network</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Lora:wght@500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand-group"><img src="/images/society-crest.jpg" alt="Cranworth Law Society crest" class="brand-crest" /><div class="brand">Cranworth <span>Network</span></div></div>
+    <nav>
+      <a href="/index.html">Home</a>
+      <a href="/signup.html" id="signup-link">Sign Up</a>
+      <a href="#" id="session-link">Log out</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Leaderboard</h1>
+    <p class="subtitle">Who's been most active in the <a href="/forum.html">forum</a>, and who's been spreading the most grifflove.</p>
+
+    <div class="tab-row" id="tabs"></div>
+    <div id="area-content"></div>
+  </main>
+
+  <footer>Cranworth Network &middot; run by and for Cranworth Law members</footer>
+
+  <script src="/nav.js"></script>
+  <script>
+    const TABS = [
+      { key: 'contributions', label: 'Contribution Leaderboard' },
+      { key: 'grifflove', label: 'Grifflove Leaderboard' },
+    ];
+
+    let activeTab = 'contributions';
+    const tabsEl = document.getElementById('tabs');
+    const areaContent = document.getElementById('area-content');
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str ?? '';
+      return div.innerHTML;
+    }
+
+    function renderTabs() {
+      tabsEl.innerHTML = TABS.map((t) => `
+        <button type="button" class="tab-btn ${t.key === activeTab ? 'active' : ''}" data-tab="${t.key}">${t.label}</button>
+      `).join('');
+    }
+
+    function leaderboardListHtml(rows, statLabel) {
+      if (rows.length === 0) {
+        return '<p class="empty">No one yet - be the first.</p>';
+      }
+      return `
+        <div class="leaderboard-list">
+          ${rows.map((r, i) => `
+            <div class="leaderboard-row">
+              <div class="leaderboard-rank">${i + 1}</div>
+              <div class="leaderboard-name">${escapeHtml(r.name)}</div>
+              <div class="leaderboard-stats">${statLabel(r)}</div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    async function renderContributions() {
+      const res = await fetch('/api/leaderboard/contributions');
+      if (res.status === 401) {
+        window.location.href = '/member-login.html';
+        return;
+      }
+      const rows = await res.json();
+      areaContent.innerHTML = `
+        <div class="card">
+          ${leaderboardListHtml(rows, (r) => `${r.total} ${r.total === 1 ? 'contribution' : 'contributions'} (${r.posts} posts, ${r.replies} replies)`)}
+        </div>
+      `;
+    }
+
+    async function renderGrifflove() {
+      const res = await fetch('/api/leaderboard/grifflove');
+      if (res.status === 401) {
+        window.location.href = '/member-login.html';
+        return;
+      }
+      const data = await res.json();
+      areaContent.innerHTML = `
+        <div class="leaderboard-columns">
+          <div>
+            <h2>Most Grifflove Sent</h2>
+            <div class="card">${leaderboardListHtml(data.sent, (r) => `${r.count} sent`)}</div>
+          </div>
+          <div>
+            <h2>Most Grifflove Received</h2>
+            <div class="card">${leaderboardListHtml(data.received, (r) => `${r.count} received`)}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderContent() {
+      if (activeTab === 'contributions') {
+        renderContributions();
+      } else {
+        renderGrifflove();
+      }
+    }
+
+    tabsEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-tab]');
+      if (!btn) return;
+      activeTab = btn.dataset.tab;
+      renderTabs();
+      renderContent();
+    });
+
+    renderTabs();
+    renderContent();
+  </script>
+</body>
+</html>
