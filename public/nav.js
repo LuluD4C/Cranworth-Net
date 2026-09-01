@@ -21,8 +21,7 @@
 
       const memberLinks = [
         { id: 'directory-link', href: '/directory.html', text: 'Directory', activeOn: ['/directory.html'] },
-        { id: 'forum-link', href: '/forum.html', text: 'General Forum', activeOn: ['/forum.html', '/forum-post.html'] },
-        { id: 'leaderboard-link', href: '/leaderboard.html', text: 'Leaderboard', activeOn: ['/leaderboard.html'] },
+        { id: 'forum-link', href: '/forum.html', text: 'General Forum', activeOn: ['/forum.html', '/forum-post.html', '/leaderboard.html'] },
         { id: 'resources-link', href: '/resources.html', text: 'Tripos Resources', activeOn: ['/resources.html'] },
         { id: 'calendar-link', href: '/calendar.html', text: 'Calendar', activeOn: ['/calendar.html'] },
       ];

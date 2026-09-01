@@ -47,6 +47,7 @@ To update the live site after this, just `git push` - no separate deploy step ne
 ## Pages
 
 - `/` - home page
+- `/ties.html` - **Cranworth Ties**, a public page (no login needed - alumni included) about the society's tie: photo, price, and how to order. Content is currently placeholder text - fill in the real details.
 - `/signup.html` - sign-up form (name, CRSID, a personal password, year, papers, career interest, optional profile picture, bio, open-to-questions). Year includes Part IA/IB/II, Year Abroad, and Non-Law. Submitting logs you straight in.
   - **Papers** are the real Cambridge Law Tripos catalogue (see below), not free text - selected via checkboxes, split into "papers you're sitting" and "papers taken", both scoped to what's possible for the chosen year. Year Abroad / Non-Law fall back to a single free-text field, since there's no fixed catalogue for them.
 - `/member-login.html` - log in with your CRSID + password to view the directory
