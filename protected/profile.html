@@ -36,7 +36,16 @@
         <label>Current profile picture</label>
         <div id="current-photo" style="margin-bottom: 0.5rem;"></div>
         <label for="photo">Replace picture <span class="hint">optional, JPG/PNG/WebP, max 2MB</span></label>
-        <input type="file" id="photo" name="photo" accept="image/jpeg, image/png, image/webp" />
+        <input type="file" id="photo" accept="image/jpeg, image/png, image/webp" />
+        <div id="photo-cropper" style="display:none; margin-top:0.6rem;">
+          <div class="cropper-frame" id="cropper-frame">
+            <img id="cropper-image" alt="" />
+          </div>
+          <div class="cropper-zoom-row">
+            <label for="cropper-zoom" style="font-weight:normal; font-size:0.85rem;">Drag to reposition, zoom to resize</label>
+            <input type="range" id="cropper-zoom" style="width:100%;" />
+          </div>
+        </div>
         <label style="font-weight: normal; margin-top: 0.5rem;">
           <input type="checkbox" id="removePhoto" name="removePhoto" value="true" /> Remove my current picture
         </label>
@@ -102,12 +111,22 @@
 
   <script src="/nav.js"></script>
   <script src="/papers-ui.js"></script>
+  <script src="/avatar-cropper.js"></script>
   <script>
     const form = document.getElementById('profile-form');
     const message = document.getElementById('message');
     const currentPhoto = document.getElementById('current-photo');
     const yearSelect = document.getElementById('year');
     const papersSection = document.getElementById('papers-section');
+    const photoInput = document.getElementById('photo');
+
+    const cropper = initAvatarCropper({
+      fileInput: photoInput,
+      container: document.getElementById('photo-cropper'),
+      frame: document.getElementById('cropper-frame'),
+      img: document.getElementById('cropper-image'),
+      zoomSlider: document.getElementById('cropper-zoom'),
+    });
 
     yearSelect.addEventListener('change', () => {
       renderPapersSection(papersSection, yearSelect.value);
@@ -142,9 +161,16 @@
       message.innerHTML = '';
 
       try {
+        const formData = new FormData(form);
+        const photoFile = photoInput.files[0];
+        if (photoFile) {
+          const cropped = cropper.hasImage() ? await cropper.getCroppedBlob() : null;
+          formData.append('photo', cropped || photoFile, 'photo.jpg');
+        }
+
         const res = await fetch('/api/profile', {
           method: 'PUT',
-          body: new FormData(form),
+          body: formData,
         });
 
         if (!res.ok) {
@@ -153,7 +179,8 @@
         }
 
         message.innerHTML = '<div class="msg success">Saved. Your directory listing is up to date.</div>';
-        document.getElementById('photo').value = '';
+        photoInput.value = '';
+        document.getElementById('photo-cropper').style.display = 'none';
         document.getElementById('removePhoto').checked = false;
         loadProfile();
       } catch (err) {

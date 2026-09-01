@@ -78,6 +78,8 @@ What you sign up with is just a starting point - everyone can go to `/profile.ht
 
 Profile pictures are optional (JPG/PNG/WebP, max 2MB), stored via `storage.js` (locally in `uploads/`, gitignored; on Vercel in private Blob storage), and only served to logged-in members via `/api/photo/:studentId` - same login gate as the rest of the directory.
 
+Before upload, both sign-up and profile editing show a circular crop preview (`avatar-cropper.js`, no external library) - drag to reposition, use the slider to zoom, and what's inside the circle is what gets uploaded (rendered client-side to a 400x400 square via canvas). If cropping fails for any reason, the original file uploads uncropped instead of blocking the submission.
+
 ## Identity and accounts
 
 Each student has their own account: CRSID + a password they choose at sign-up (hashed with bcrypt, same as the admin password - no plaintext is ever stored). Signing up logs you in immediately; later visits go through `/member-login.html`. Accounts are independent - one student can't log into another's, which matters if this grows into something with individual profiles or a forum later.

@@ -826,6 +826,36 @@ th {
   }
 }
 
+.cropper-frame {
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  overflow: hidden;
+  position: relative;
+  background: #eee;
+  border: 3px solid var(--gold);
+  cursor: grab;
+  touch-action: none;
+}
+
+.cropper-frame.dragging {
+  cursor: grabbing;
+}
+
+.cropper-frame img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  user-select: none;
+  pointer-events: none;
+  max-width: none;
+}
+
+.cropper-zoom-row {
+  max-width: 220px;
+  margin-top: 0.6rem;
+}
+
 footer {
   text-align: center;
   color: var(--muted);
