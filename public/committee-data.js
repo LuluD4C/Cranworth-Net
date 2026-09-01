@@ -8,10 +8,18 @@ const COMMITTEE_ROSTER = [
   { name: 'Rizah Khan', role: 'Treasurer', year: '2nd year' },
 ];
 
+// Matches loosely, not just exact - someone might sign up with just their
+// first name (like "Rizah" instead of "Rizah Khan"), or with a fuller name
+// than what's on the roster. Length-guarded so a very short name can't
+// accidentally substring-match a roster entry.
 function findCommitteeRole(name) {
   if (!name) return null;
   const clean = name.trim().toLowerCase();
-  const match = COMMITTEE_ROSTER.find((m) => m.name.toLowerCase() === clean);
+  if (clean.length < 3) return null;
+  const match = COMMITTEE_ROSTER.find((m) => {
+    const rosterName = m.name.toLowerCase();
+    return rosterName === clean || rosterName.includes(clean) || clean.includes(rosterName);
+  });
   return match ? match.role : null;
 }
 
