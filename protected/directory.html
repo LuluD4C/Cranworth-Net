@@ -141,11 +141,11 @@
           <div style="display:flex; gap: 0.9rem; align-items:flex-start;">
             ${avatar(s)}
             <div style="flex:1;">
-              <div style="display:flex; justify-content:space-between; align-items:start;">
+              <div style="display:flex; justify-content:space-between; align-items:start; flex-wrap:wrap; gap:0.5rem;">
                 <strong>${escapeHtml(s.name)}${findCommitteeRole(s.name) ? ` <img src="/images/society-crest.jpg" alt="Committee: ${escapeHtml(findCommitteeRole(s.name))}" title="${escapeHtml(findCommitteeRole(s.name))}" class="badge-committee-icon" />` : ''}</strong>
-                <span>
+                <span style="display:inline-flex; align-items:center; flex-wrap:wrap; gap:0.6rem;">
                   ${yearBadge(s.year)}
-                  ${ownStudentId && s.id !== ownStudentId ? `<button type="button" class="poke-btn" data-poke="${s.id}" style="margin-left:0.5rem;"><img src="/images/grifflove.png" class="grifflove-icon-small" alt="" /> Grifflove</button>` : ''}
+                  ${ownStudentId && s.id !== ownStudentId ? `<button type="button" class="poke-btn" data-poke="${s.id}"><img src="/images/grifflove.png" class="grifflove-icon-small" alt="" /> Grifflove</button>` : ''}
                 </span>
               </div>
               <div style="margin: 0.5rem 0 0.3rem;">

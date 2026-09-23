@@ -30,7 +30,7 @@
     <form id="ask-form" class="card" enctype="multipart/form-data">
       <div>
         <label for="title">Question title</label>
-        <input type="text" id="title" name="title" placeholder="e.g. Is Human Rights Law worth it if I want to do commercial?" required />
+        <textarea id="title" name="title" rows="2" placeholder="e.g. Is Human Rights Law worth it if I want to do commercial?" style="resize:none; min-height:auto;" required></textarea>
       </div>
       <div>
         <label for="body">Details <span class="hint">optional context</span></label>
@@ -64,6 +64,16 @@
     const askMessage = document.getElementById('ask-message');
     const postsEl = document.getElementById('posts');
     const resourceLinkField = initResourceLinkField(document.getElementById('resource-field'), document.getElementById('resourceId'));
+
+    // Title is a textarea so long questions stay readable on mobile instead of
+    // scrolling sideways in a single-line input - Enter still submits rather
+    // than adding a line break, matching how a title field should behave.
+    document.getElementById('title').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        askForm.requestSubmit();
+      }
+    });
 
     function escapeHtml(str) {
       const div = document.createElement('div');
