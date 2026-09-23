@@ -4,10 +4,8 @@
 // show the updated counts (matching this app's existing pattern of always
 // reloading from the server after a mutation, rather than optimistic UI).
 
-// "heart" reuses the griffin-holding-a-heart image from grifflove instead of
-// a plain emoji, so reacting stays on-theme with the rest of the site.
 const REACTION_EMOJIS = [
-  { key: 'heart', img: '/images/grifflove.png', alt: 'Grifflove' },
+  { key: 'heart', emoji: '❤️' },
   { key: 'thumbsup', emoji: '👍' },
   { key: 'thumbsdown', emoji: '👎' },
   { key: 'thinking', emoji: '🤔' },
