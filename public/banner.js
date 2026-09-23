@@ -1,9 +1,15 @@
-// Site-wide dismissible banner, admin-editable from /admin.html. Shown on
-// every page, including logged-out ones. Dismissing it is remembered per
-// browser (localStorage) - if admin changes the text, it reappears, since
-// the stored dismissal only matches the exact text it was shown for.
+// Dismissible banner, admin-editable from /admin.html. Only shown to logged-in
+// members/admin, never on the public-facing pages a logged-out visitor sees.
+// Dismissing it is remembered per browser (localStorage) - if admin changes
+// the text, it reappears, since the stored dismissal only matches the exact
+// text it was shown for.
 (async function () {
   try {
+    const sessionRes = await fetch('/api/session');
+    if (!sessionRes.ok) return;
+    const session = await sessionRes.json();
+    if (!session.isMember && !session.isAdmin) return;
+
     const res = await fetch('/api/banner');
     if (!res.ok) return;
     const { text } = await res.json();
@@ -26,7 +32,7 @@
 
     el.innerHTML = `
       <div class="site-banner-bar">
-        <span>${escaped}</span>
+        <span>&#128204; ${escaped}</span>
         <button type="button" class="site-banner-close" aria-label="Dismiss">&times;</button>
       </div>
     `;

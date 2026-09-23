@@ -31,10 +31,11 @@
     <h2>Site banner</h2>
     <div class="card">
       <div>
-        <label for="banner-text">Message shown across the top of every page <span class="hint">leave blank to remove it</span></label>
+        <label for="banner-text">Message shown across the top of every page, to logged-in members only <span class="hint">shown with a &#128204; pin in front automatically</span></label>
         <textarea id="banner-text" placeholder="e.g. Welcome freshers! Still in development."></textarea>
       </div>
       <button class="btn" id="banner-save-btn" type="button">Save banner</button>
+      <button class="small-btn" id="banner-remove-btn" type="button" style="margin-left:0.5rem;">Remove banner</button>
       <div id="banner-message" style="margin-top:1rem;"></div>
     </div>
 
@@ -81,6 +82,7 @@
 
     const bannerText = document.getElementById('banner-text');
     const bannerSaveBtn = document.getElementById('banner-save-btn');
+    const bannerRemoveBtn = document.getElementById('banner-remove-btn');
     const bannerMessage = document.getElementById('banner-message');
 
     const studentASelect = document.getElementById('student-a-select');
@@ -122,6 +124,20 @@
       if (handleUnauthorized(res)) return;
       bannerMessage.innerHTML = res.ok
         ? '<div class="msg success">Saved.</div>'
+        : '<div class="msg error">Something went wrong.</div>';
+    });
+
+    bannerRemoveBtn.addEventListener('click', async () => {
+      bannerMessage.innerHTML = '';
+      bannerText.value = '';
+      const res = await fetch('/api/banner', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: '' }),
+      });
+      if (handleUnauthorized(res)) return;
+      bannerMessage.innerHTML = res.ok
+        ? '<div class="msg success">Banner removed.</div>'
         : '<div class="msg error">Something went wrong.</div>';
     });
 
