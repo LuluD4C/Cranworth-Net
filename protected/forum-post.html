@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <div id="site-banner"></div>
   <header>
     <div class="brand-group"><img src="/images/society-crest.jpg" alt="Cranworth Law Society crest" class="brand-crest" /><div class="brand">Cranworth <span>Network</span></div></div>
     <nav>
@@ -39,11 +40,6 @@
           <label for="reply-attachment">Attach a file <span class="hint">optional - up to 15MB</span></label>
           <input type="file" id="reply-attachment" name="attachment" accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.jpg,.jpeg,.png" />
         </div>
-        <div>
-          <label>Link a Tripos Resource <span class="hint">optional - tag a post you've shared there</span></label>
-          <div id="reply-resource-field"></div>
-          <input type="hidden" id="reply-resourceId" name="resourceId" value="" />
-        </div>
         <div class="radio-group">
           <label><input type="checkbox" id="reply-anonymous" name="anonymous" /> Reply anonymously <span class="hint">other members won't see your name</span></label>
         </div>
@@ -53,10 +49,12 @@
   </main>
 
   <footer>Cranworth Network &middot; run by and for Cranworth Law members</footer>
+  <script src="/banner.js"></script>
 
   <script src="/nav.js"></script>
   <script src="/confirm-helper.js"></script>
   <script src="/resource-picker.js"></script>
+  <script src="/reactions.js"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const postId = params.get('id');
@@ -65,7 +63,6 @@
     const postEl = document.getElementById('post');
     const repliesEl = document.getElementById('replies');
     const replyForm = document.getElementById('reply-form');
-    const replyResourcePicker = initResourcePicker(document.getElementById('reply-resource-field'), document.getElementById('reply-resourceId'));
 
     function escapeHtml(str) {
       const div = document.createElement('div');
@@ -104,6 +101,7 @@
           ${post.body ? `<p>${escapeHtml(post.body)}</p>` : ''}
           ${post.attachmentFilename ? `<div style="margin-top:0.4rem;"><a href="/api/forum/attachment/post/${post.id}">&#128206; ${escapeHtml(post.attachmentOriginalName)}</a></div>` : ''}
           ${resourceQuoteHtml(post.linkedResource)}
+          ${reactionBarHtml('post', post.id, post.reactions)}
         </div>
       `;
 
@@ -119,6 +117,7 @@
             <p>${escapeHtml(r.body)}</p>
             ${r.attachmentFilename ? `<div style="margin-top:0.4rem;"><a href="/api/forum/attachment/reply/${r.id}">&#128206; ${escapeHtml(r.attachmentOriginalName)}</a></div>` : ''}
             ${resourceQuoteHtml(r.linkedResource)}
+            ${reactionBarHtml('reply', r.id, r.reactions)}
           </div>
         `).join('');
       }
@@ -140,7 +139,6 @@
         }
 
         replyForm.reset();
-        replyResourcePicker.reset();
         loadPost();
       } catch (err) {
         message.innerHTML = `<div class="msg error">${err.message}</div>`;
@@ -179,6 +177,8 @@
         });
       }
     });
+
+    initReactionHandler(loadPost);
 
     loadPost();
   </script>

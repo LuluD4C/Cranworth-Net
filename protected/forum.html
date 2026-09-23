@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <div id="site-banner"></div>
   <header>
     <div class="brand-group"><img src="/images/society-crest.jpg" alt="Cranworth Law Society crest" class="brand-crest" /><div class="brand">Cranworth <span>Network</span></div></div>
     <nav>
@@ -39,11 +40,8 @@
         <label for="attachment">Attach a file <span class="hint">optional - up to 15MB</span></label>
         <input type="file" id="attachment" name="attachment" accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.jpg,.jpeg,.png" />
       </div>
-      <div>
-        <label>Link a Tripos Resource <span class="hint">optional - tag a post you've shared there</span></label>
-        <div id="resource-field"></div>
-        <input type="hidden" id="resourceId" name="resourceId" value="" />
-      </div>
+      <div id="resource-field"></div>
+      <input type="hidden" id="resourceId" name="resourceId" value="" />
       <div class="radio-group">
         <label><input type="checkbox" name="anonymous" /> Post anonymously <span class="hint">other members won't see your name</span></label>
       </div>
@@ -55,15 +53,17 @@
   </main>
 
   <footer>Cranworth Network &middot; run by and for Cranworth Law members</footer>
+  <script src="/banner.js"></script>
 
   <script src="/nav.js"></script>
   <script src="/confirm-helper.js"></script>
   <script src="/resource-picker.js"></script>
+  <script src="/reactions.js"></script>
   <script>
     const askForm = document.getElementById('ask-form');
     const askMessage = document.getElementById('ask-message');
     const postsEl = document.getElementById('posts');
-    const resourcePicker = initResourcePicker(document.getElementById('resource-field'), document.getElementById('resourceId'));
+    const resourceLinkField = initResourceLinkField(document.getElementById('resource-field'), document.getElementById('resourceId'));
 
     function escapeHtml(str) {
       const div = document.createElement('div');
@@ -98,6 +98,7 @@
           ${p.body ? `<p style="margin: 0.5rem 0;">${escapeHtml(p.body)}</p>` : ''}
           ${p.attachmentFilename ? `<div style="margin-top:0.4rem;"><a href="/api/forum/attachment/post/${p.id}">&#128206; ${escapeHtml(p.attachmentOriginalName)}</a></div>` : ''}
           ${resourceQuoteHtml(p.linkedResource)}
+          ${reactionBarHtml('post', p.id, p.reactions)}
           <a href="/forum-post.html?id=${p.id}" class="btn" style="margin-top:0.6rem; display:inline-block; padding: 0.4rem 1rem; font-size: 0.85rem;">Reply</a>
         </div>
       `).join('');
@@ -119,7 +120,7 @@
         }
 
         askForm.reset();
-        resourcePicker.reset();
+        resourceLinkField.reset();
         loadPosts();
       } catch (err) {
         askMessage.innerHTML = `<div class="msg error">${err.message}</div>`;
@@ -143,6 +144,11 @@
         });
       }
     });
+
+    initReactionHandler(loadPosts);
+
+    const preselectResourceId = new URLSearchParams(window.location.search).get('resourceId');
+    if (preselectResourceId) resourceLinkField.preselect(preselectResourceId);
 
     loadPosts();
   </script>

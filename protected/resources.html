@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <div id="site-banner"></div>
   <header>
     <div class="brand-group"><img src="/images/society-crest.jpg" alt="Cranworth Law Society crest" class="brand-crest" /><div class="brand">Cranworth <span>Network</span></div></div>
     <nav>
@@ -36,6 +37,10 @@
         <input type="text" id="title" name="title" placeholder="e.g. Land Law - trusts of the family home summary" required />
       </div>
       <div>
+        <label for="description">Description <span class="hint">optional - say a bit more about what this is</span></label>
+        <textarea id="description" name="description" placeholder="e.g. My essay plans for the compulsory Land Law topics, covers registered and unregistered land."></textarea>
+      </div>
+      <div>
         <label for="part">Where does this belong?</label>
         <select id="part" name="part" required>
           <option value="part_ia">For Freshers (Part IA)</option>
@@ -54,11 +59,19 @@
   </main>
 
   <footer>Cranworth Network &middot; run by and for Cranworth Law members</footer>
+  <script src="/banner.js"></script>
 
   <script src="/nav.js"></script>
   <script src="/papers-ui.js"></script>
   <script src="/confirm-helper.js"></script>
+  <script src="/reactions.js"></script>
   <script>
+    const PREVIEWABLE_EXTS = ['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.txt'];
+    function isPreviewable(filename) {
+      const dot = filename.lastIndexOf('.');
+      if (dot === -1) return false;
+      return PREVIEWABLE_EXTS.includes(filename.slice(dot).toLowerCase());
+    }
     const AREAS = [
       { part: 'part_ia', label: 'For Freshers', sub: 'Part IA' },
       { part: 'part_ib', label: 'For Second Years', sub: 'Part IB' },
@@ -115,11 +128,18 @@
       return `
         <div class="card">
           <div style="display:flex; justify-content:space-between; align-items:start;">
-            <a href="/api/resources/${r.id}/download" style="font-weight:700; color: var(--magenta-dark); text-decoration:none;">${escapeHtml(r.title)}</a>
+            <strong style="color: var(--magenta-dark);">${escapeHtml(r.title)}</strong>
             ${r.canDelete ? `<button class="small-btn" data-delete-resource="${r.id}">Delete</button>` : ''}
           </div>
           <div class="hint">Shared by ${escapeHtml(r.uploaderName)} &middot; ${escapeHtml(r.originalName)} (${formatSize(r.fileSize)}) &middot; ${new Date(r.createdAt).toLocaleString()}</div>
+          ${r.description ? `<p class="resource-description">${escapeHtml(r.description)}</p>` : ''}
           ${r.papers.length ? `<div style="margin-top:0.4rem;">${r.papers.map((p) => `<span class="tag">${escapeHtml(p)}</span>`).join('')}</div>` : ''}
+          <div class="resource-actions">
+            <a href="/api/resources/${r.id}/download" class="poke-btn" style="text-decoration:none;">&#11015; Download</a>
+            ${isPreviewable(r.originalName) ? `<a href="/api/resources/${r.id}/view" target="_blank" class="poke-btn" style="text-decoration:none;">&#128065; Preview</a>` : ''}
+            <a href="/forum.html?resourceId=${r.id}" class="poke-btn" style="text-decoration:none;">&#128278; Reference in Forum</a>
+          </div>
+          ${reactionBarHtml('resource', r.id, r.reactions)}
         </div>
       `;
     }
@@ -147,6 +167,7 @@
     }
 
     partSelect.addEventListener('change', renderPapersField);
+    partSelect.value = activeTab;
     renderPapersField();
 
     tabsEl.addEventListener('click', (e) => {
@@ -155,6 +176,8 @@
       activeTab = btn.dataset.tab;
       renderTabs();
       renderContent();
+      partSelect.value = activeTab;
+      renderPapersField();
     });
 
     uploadForm.addEventListener('submit', async (e) => {
@@ -189,6 +212,8 @@
         });
       }
     });
+
+    initReactionHandler(loadResources);
 
     loadResources();
   </script>

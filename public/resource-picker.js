@@ -1,7 +1,7 @@
-// Shared "link a Tripos Resource" widget for the forum's ask/reply forms.
-// Instead of a permanently-visible dropdown, a small button reveals a
-// clickable list of resources grouped by Part; clicking one embeds it as a
-// removable chip. Used by both forum.html and forum-post.html.
+// "Reference in Forum" support for the ask-form on forum.html.
+// There's no picker in the compose form itself - you start from Tripos
+// Resources, click "Reference in Forum" on a file, and land here with
+// ?resourceId=N already embedded as a removable chip.
 
 const RESOURCE_PART_LABELS = { part_ia: 'For Freshers', part_ib: 'For Second Years', part_ii: 'For Third Years', general: 'General' };
 
@@ -24,20 +24,10 @@ function resourceQuoteHtml(linkedResource) {
   `;
 }
 
-// fieldEl: empty container the widget renders into.
+// fieldEl: empty container the chip (or nothing) renders into.
 // inputEl: hidden <input> whose value is submitted as resourceId.
-// Returns { reset() } to clear the selection (e.g. after a successful post).
-function initResourcePicker(fieldEl, inputEl) {
-  let resourcesCache = null;
-
-  function renderEmpty() {
-    fieldEl.innerHTML = `
-      <button type="button" class="small-btn resource-picker-toggle">&#128206; Link a Tripos Resource</button>
-      <div class="resource-picker" style="display:none;"></div>
-    `;
-    fieldEl.querySelector('.resource-picker-toggle').addEventListener('click', togglePicker);
-  }
-
+// Returns { reset(), preselect(resourceId) }.
+function initResourceLinkField(fieldEl, inputEl) {
   function renderChip(resource) {
     fieldEl.innerHTML = `
       <span class="resource-chip">
@@ -47,57 +37,25 @@ function initResourcePicker(fieldEl, inputEl) {
     `;
     fieldEl.querySelector('.resource-chip-remove').addEventListener('click', () => {
       inputEl.value = '';
-      renderEmpty();
+      fieldEl.innerHTML = '';
     });
   }
 
-  async function togglePicker() {
-    const picker = fieldEl.querySelector('.resource-picker');
-    if (picker.style.display === 'block') {
-      picker.style.display = 'none';
-      return;
-    }
-
-    if (!resourcesCache) {
-      const res = await fetch('/api/resources');
-      resourcesCache = res.ok ? await res.json() : [];
-    }
-
-    if (resourcesCache.length === 0) {
-      picker.innerHTML = '<div class="resource-picker-empty">Nothing shared in Tripos Resources yet.</div>';
-    } else {
-      const byPart = {};
-      resourcesCache.forEach((r) => {
-        if (!byPart[r.part]) byPart[r.part] = [];
-        byPart[r.part].push(r);
-      });
-
-      picker.innerHTML = Object.keys(RESOURCE_PART_LABELS)
-        .filter((part) => byPart[part] && byPart[part].length)
-        .map((part) => `
-          <div class="resource-picker-group-label">${RESOURCE_PART_LABELS[part]}</div>
-          ${byPart[part].map((r) => `<button type="button" class="resource-picker-item" data-resource-id="${r.id}">${resourcePickerEscapeHtml(r.title)}</button>`).join('')}
-        `)
-        .join('');
-
-      picker.querySelectorAll('.resource-picker-item').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const resource = resourcesCache.find((r) => r.id === Number(btn.dataset.resourceId));
-          inputEl.value = resource.id;
-          renderChip(resource);
-        });
-      });
-    }
-
-    picker.style.display = 'block';
+  async function preselect(resourceId) {
+    const res = await fetch('/api/resources');
+    if (!res.ok) return;
+    const resources = await res.json();
+    const resource = resources.find((r) => r.id === Number(resourceId));
+    if (!resource) return;
+    inputEl.value = resource.id;
+    renderChip(resource);
   }
-
-  renderEmpty();
 
   return {
     reset() {
       inputEl.value = '';
-      renderEmpty();
+      fieldEl.innerHTML = '';
     },
+    preselect,
   };
 }

@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <div id="site-banner"></div>
   <header>
     <div class="brand-group"><img src="/images/society-crest.jpg" alt="Cranworth Law Society crest" class="brand-crest" /><div class="brand">Cranworth <span>Network</span></div></div>
     <nav>
@@ -26,6 +27,16 @@
   <main>
     <h1>Admin</h1>
     <p class="subtitle">Manage sign-ups and record pairings.</p>
+
+    <h2>Site banner</h2>
+    <div class="card">
+      <div>
+        <label for="banner-text">Message shown across the top of every page <span class="hint">leave blank to remove it</span></label>
+        <textarea id="banner-text" placeholder="e.g. Welcome freshers! Still in development."></textarea>
+      </div>
+      <button class="btn" id="banner-save-btn" type="button">Save banner</button>
+      <div id="banner-message" style="margin-top:1rem;"></div>
+    </div>
 
     <h2>Create a pairing</h2>
     <div class="card">
@@ -61,11 +72,16 @@
   </main>
 
   <footer>Cranworth Network &middot; run by and for Cranworth Law members</footer>
+  <script src="/banner.js"></script>
 
   <script src="/confirm-helper.js"></script>
   <script>
     const YEAR_LABELS = { part_ia: 'Part IA', part_ib: 'Part IB', part_ii: 'Part II', year_abroad: 'Year Abroad', non_law: 'Non-Law' };
     const CAREER_LABELS = { undecided: 'Undecided', commercial: 'Commercial', bar: 'Bar', postgrad: 'Postgraduate study', escaping_law: 'Escaping law' };
+
+    const bannerText = document.getElementById('banner-text');
+    const bannerSaveBtn = document.getElementById('banner-save-btn');
+    const bannerMessage = document.getElementById('banner-message');
 
     const studentASelect = document.getElementById('student-a-select');
     const studentBSelect = document.getElementById('student-b-select');
@@ -88,6 +104,26 @@
       }
       return false;
     }
+
+    async function loadBanner() {
+      const res = await fetch('/api/banner');
+      if (!res.ok) return;
+      const { text } = await res.json();
+      bannerText.value = text;
+    }
+
+    bannerSaveBtn.addEventListener('click', async () => {
+      bannerMessage.innerHTML = '';
+      const res = await fetch('/api/banner', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: bannerText.value }),
+      });
+      if (handleUnauthorized(res)) return;
+      bannerMessage.innerHTML = res.ok
+        ? '<div class="msg success">Saved.</div>'
+        : '<div class="msg error">Something went wrong.</div>';
+    });
 
     async function loadStudents() {
       const res = await fetch('/api/admin/students');
@@ -209,6 +245,7 @@
       window.location.href = '/admin-login.html';
     });
 
+    loadBanner();
     loadStudents();
     loadPairings();
   </script>

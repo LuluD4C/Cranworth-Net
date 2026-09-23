@@ -35,10 +35,14 @@ const FORUM_REPLIES_FILE = 'forum-replies';
 const RESOURCES_FILE = 'resources';
 const EVENTS_FILE = 'events';
 const POKES_FILE = 'pokes';
+const REACTIONS_FILE = 'reactions';
+const BANNER_FILE = 'banner';
 
 const VALID_YEARS = ['part_ia', 'part_ib', 'part_ii', 'year_abroad', 'non_law'];
 const VALID_CAREER_INTERESTS = ['undecided', 'commercial', 'bar', 'postgrad', 'escaping_law'];
 const VALID_RESOURCE_PARTS = ['part_ia', 'part_ib', 'part_ii', 'general'];
+const VALID_REACTION_TARGETS = ['post', 'reply', 'resource'];
+const VALID_REACTION_EMOJIS = ['heart', 'thumbsup', 'thumbsdown', 'thinking'];
 const ALLOWED_PHOTO_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 // Documents shared on the forum and the Resources page - notes, past papers, slides.
 const ALLOWED_DOC_TYPES = {
@@ -195,6 +199,26 @@ function nextId(items) {
   return items.reduce((max, item) => Math.max(max, item.id), 0) + 1;
 }
 
+// Builds { heart: { count, reacted }, thumbsup: { ... }, ... } for one target,
+// from the full reactions list - reacted is whether studentId (the viewer)
+// has that reaction on this target, so the UI can highlight their own picks.
+function reactionSummary(targetType, targetId, reactions, studentId) {
+  const summary = {};
+  VALID_REACTION_EMOJIS.forEach((emoji) => { summary[emoji] = { count: 0, reacted: false }; });
+  reactions
+    .filter((r) => r.targetType === targetType && r.targetId === targetId)
+    .forEach((r) => {
+      summary[r.emoji].count++;
+      if (r.studentId === studentId) summary[r.emoji].reacted = true;
+    });
+  return summary;
+}
+
+async function deleteReactionsFor(targetType, targetId) {
+  const reactions = await readJson(REACTIONS_FILE, []);
+  await writeJson(REACTIONS_FILE, reactions.filter((r) => !(r.targetType === targetType && r.targetId === targetId)));
+}
+
 function stripPasswordHash({ passwordHash, ...rest }) {
   return rest;
 }
@@ -303,6 +327,19 @@ app.get('/api/session', async (req, res) => {
     name,
     studentId: (req.session && req.session.studentId) || null,
   });
+});
+
+// Public site-wide banner (e.g. "Welcome freshers!") - shown on every page,
+// including logged-out ones, so no auth gate on the read. Only admin can set it.
+app.get('/api/banner', async (req, res) => {
+  const banner = await readJson(BANNER_FILE, { text: '' });
+  res.json({ text: banner.text || '' });
+});
+
+app.post('/api/banner', requireAdminApi, async (req, res) => {
+  const text = req.body.text ? String(req.body.text).trim() : '';
+  await writeJson(BANNER_FILE, { text, updatedAt: new Date().toISOString() });
+  res.json({ ok: true });
 });
 
 // Public - needed on the sign-up form before a student has an account.
@@ -660,6 +697,7 @@ app.get('/api/forum/posts', requireMemberApi, async (req, res) => {
   const students = await readJson(STUDENTS_FILE, []);
   const studentsById = Object.fromEntries(students.map((s) => [s.id, s]));
   const resourcesById = Object.fromEntries((await readJson(RESOURCES_FILE, [])).map((r) => [r.id, r]));
+  const reactions = await readJson(REACTIONS_FILE, []);
 
   const enriched = posts
     .map((post) => ({
@@ -673,6 +711,7 @@ app.get('/api/forum/posts', requireMemberApi, async (req, res) => {
       attachmentFilename: post.attachmentFilename || null,
       attachmentOriginalName: post.attachmentOriginalName || null,
       linkedResource: linkedResourceSummary(post.resourceId, resourcesById),
+      reactions: reactionSummary('post', post.id, reactions, req.session.studentId),
     }))
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
@@ -689,6 +728,7 @@ app.get('/api/forum/posts/:id', requireMemberApi, async (req, res) => {
   const students = await readJson(STUDENTS_FILE, []);
   const studentsById = Object.fromEntries(students.map((s) => [s.id, s]));
   const resourcesById = Object.fromEntries((await readJson(RESOURCES_FILE, [])).map((r) => [r.id, r]));
+  const reactions = await readJson(REACTIONS_FILE, []);
 
   const postReplies = replies
     .filter((r) => r.postId === id)
@@ -702,6 +742,7 @@ app.get('/api/forum/posts/:id', requireMemberApi, async (req, res) => {
       attachmentFilename: r.attachmentFilename || null,
       attachmentOriginalName: r.attachmentOriginalName || null,
       linkedResource: linkedResourceSummary(r.resourceId, resourcesById),
+      reactions: reactionSummary('reply', r.id, reactions, req.session.studentId),
     }));
 
   res.json({
@@ -714,6 +755,7 @@ app.get('/api/forum/posts/:id', requireMemberApi, async (req, res) => {
     attachmentFilename: post.attachmentFilename || null,
     attachmentOriginalName: post.attachmentOriginalName || null,
     linkedResource: linkedResourceSummary(post.resourceId, resourcesById),
+    reactions: reactionSummary('post', post.id, reactions, req.session.studentId),
     replies: postReplies,
   });
 });
@@ -763,10 +805,13 @@ app.delete('/api/forum/posts/:id', requireMemberApi, async (req, res) => {
 
   deletePhotoIfExists(post.attachmentFilename);
   await writeJson(FORUM_POSTS_FILE, posts.filter((p) => p.id !== id));
+  await deleteReactionsFor('post', id);
 
   const replies = await readJson(FORUM_REPLIES_FILE, []);
-  replies.filter((r) => r.postId === id).forEach((r) => deletePhotoIfExists(r.attachmentFilename));
+  const repliesToDelete = replies.filter((r) => r.postId === id);
+  repliesToDelete.forEach((r) => deletePhotoIfExists(r.attachmentFilename));
   await writeJson(FORUM_REPLIES_FILE, replies.filter((r) => r.postId !== id));
+  await Promise.all(repliesToDelete.map((r) => deleteReactionsFor('reply', r.id)));
 
   res.json({ ok: true });
 });
@@ -822,6 +867,7 @@ app.delete('/api/forum/replies/:id', requireMemberApi, async (req, res) => {
 
   deletePhotoIfExists(reply.attachmentFilename);
   await writeJson(FORUM_REPLIES_FILE, replies.filter((r) => r.id !== id));
+  await deleteReactionsFor('reply', id);
   res.json({ ok: true });
 });
 
@@ -832,10 +878,13 @@ app.get('/api/resources', requireMemberApi, async (req, res) => {
   const students = await readJson(STUDENTS_FILE, []);
   const studentsById = Object.fromEntries(students.map((s) => [s.id, s]));
 
+  const reactions = await readJson(REACTIONS_FILE, []);
+
   const enriched = resources
     .map((r) => ({
       id: r.id,
       title: r.title,
+      description: r.description || '',
       part: r.part,
       papers: r.papers || [],
       filename: r.filename,
@@ -844,10 +893,32 @@ app.get('/api/resources', requireMemberApi, async (req, res) => {
       uploaderName: studentsById[r.studentId] ? studentsById[r.studentId].name : 'Deleted user',
       createdAt: r.createdAt,
       canDelete: req.session.isAdmin || r.studentId === req.session.studentId,
+      reactions: reactionSummary('resource', r.id, reactions, req.session.studentId),
     }))
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
   res.json(enriched);
+});
+
+// Previewable types (PDF, image, plain text) get an inline disposition so the
+// browser renders them in a new tab instead of downloading; other types
+// (Word/PowerPoint) fall through to whatever the browser does with them.
+const INLINE_PREVIEWABLE_EXTS = new Set(['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.txt']);
+
+app.get('/api/resources/:id/view', requireMemberApi, async (req, res) => {
+  const id = Number(req.params.id);
+  const resources = await readJson(RESOURCES_FILE, []);
+  const resource = resources.find((r) => r.id === id);
+  if (!resource) return res.status(404).end();
+  if (!INLINE_PREVIEWABLE_EXTS.has(path.extname(resource.filename).toLowerCase())) {
+    return res.status(415).json({ error: 'This file type has no preview - download it instead.' });
+  }
+
+  const buffer = await storage.readStoredFile(resource.filename);
+  if (!buffer) return res.status(404).end();
+  res.set('Content-Type', mimeForFilename(resource.filename));
+  res.set('Content-Disposition', `inline; filename="${safeDownloadName(resource.originalName, resource.filename)}"`);
+  res.send(buffer);
 });
 
 app.get('/api/resources/:id/download', requireMemberApi, async (req, res) => {
@@ -864,7 +935,7 @@ app.get('/api/resources/:id/download', requireMemberApi, async (req, res) => {
 });
 
 app.post('/api/resources', requireStudentApi, fileUpload.single('file'), async (req, res) => {
-  const { title, part, papers } = req.body;
+  const { title, description, part, papers } = req.body;
   if (!title || !part || !VALID_RESOURCE_PARTS.includes(part)) {
     return res.status(400).json({ error: !title || !part ? 'A title and Part are both required.' : 'Invalid Part.' });
   }
@@ -879,6 +950,7 @@ app.post('/api/resources', requireStudentApi, fileUpload.single('file'), async (
     id: nextId(resources),
     studentId: req.session.studentId,
     title: String(title).trim(),
+    description: description ? String(description).trim() : '',
     part,
     papers: part === 'general' ? [] : sanitizePaperList(papers, allPapersCatalogueFor(part)),
     filename: uploaded.filename,
@@ -904,7 +976,48 @@ app.delete('/api/resources/:id', requireMemberApi, async (req, res) => {
 
   deletePhotoIfExists(resource.filename);
   await writeJson(RESOURCES_FILE, resources.filter((r) => r.id !== id));
+  await deleteReactionsFor('resource', id);
   res.json({ ok: true });
+});
+
+// --- Reactions (emoji reactions on forum posts/replies and resources) ---
+
+app.post('/api/reactions', requireStudentApi, async (req, res) => {
+  const { targetType, emoji } = req.body;
+  const targetId = Number(req.body.targetId);
+
+  if (!VALID_REACTION_TARGETS.includes(targetType) || !VALID_REACTION_EMOJIS.includes(emoji) || !targetId) {
+    return res.status(400).json({ error: 'Invalid reaction.' });
+  }
+
+  const targetFile = targetType === 'post' ? FORUM_POSTS_FILE : targetType === 'reply' ? FORUM_REPLIES_FILE : RESOURCES_FILE;
+  const targets = await readJson(targetFile, []);
+  if (!targets.some((t) => t.id === targetId)) {
+    return res.status(404).json({ error: 'That no longer exists.' });
+  }
+
+  const reactions = await readJson(REACTIONS_FILE, []);
+  const existingIndex = reactions.findIndex((r) =>
+    r.targetType === targetType && r.targetId === targetId && r.studentId === req.session.studentId && r.emoji === emoji);
+
+  let added;
+  if (existingIndex === -1) {
+    reactions.push({
+      id: nextId(reactions),
+      targetType,
+      targetId,
+      studentId: req.session.studentId,
+      emoji,
+      createdAt: new Date().toISOString(),
+    });
+    added = true;
+  } else {
+    reactions.splice(existingIndex, 1);
+    added = false;
+  }
+  await writeJson(REACTIONS_FILE, reactions);
+
+  res.json({ ok: true, added });
 });
 
 // --- Calendar (admin-managed events) ---
