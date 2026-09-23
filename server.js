@@ -623,6 +623,26 @@ app.delete('/api/pairings/:id', requireAdminApi, async (req, res) => {
 
 // --- Forum ---
 
+// Validates an optional "link a resource" reference from a forum post/reply
+// form - returns the resource's id if it exists, or null if none was given.
+// Throws a plain object with a status/error the route can respond with.
+async function resolveResourceLink(resourceId) {
+  if (!resourceId) return null;
+  const resources = await readJson(RESOURCES_FILE, []);
+  const resource = resources.find((r) => r.id === Number(resourceId));
+  if (!resource) {
+    throw { status: 400, error: 'That resource could not be found.' };
+  }
+  return resource.id;
+}
+
+function linkedResourceSummary(resourceId, resourcesById) {
+  if (!resourceId) return null;
+  const r = resourcesById[resourceId];
+  if (!r) return null;
+  return { id: r.id, title: r.title, part: r.part };
+}
+
 function authorSummary(studentId, isAnonymous, studentsById, session) {
   const student = studentsById[studentId];
   if (!student) return { id: null, name: 'Deleted user', photoFilename: null, isAnonymous: false };
@@ -639,6 +659,7 @@ app.get('/api/forum/posts', requireMemberApi, async (req, res) => {
   const replies = await readJson(FORUM_REPLIES_FILE, []);
   const students = await readJson(STUDENTS_FILE, []);
   const studentsById = Object.fromEntries(students.map((s) => [s.id, s]));
+  const resourcesById = Object.fromEntries((await readJson(RESOURCES_FILE, [])).map((r) => [r.id, r]));
 
   const enriched = posts
     .map((post) => ({
@@ -651,6 +672,7 @@ app.get('/api/forum/posts', requireMemberApi, async (req, res) => {
       canDelete: req.session.isAdmin || post.studentId === req.session.studentId,
       attachmentFilename: post.attachmentFilename || null,
       attachmentOriginalName: post.attachmentOriginalName || null,
+      linkedResource: linkedResourceSummary(post.resourceId, resourcesById),
     }))
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
@@ -666,6 +688,7 @@ app.get('/api/forum/posts/:id', requireMemberApi, async (req, res) => {
   const replies = await readJson(FORUM_REPLIES_FILE, []);
   const students = await readJson(STUDENTS_FILE, []);
   const studentsById = Object.fromEntries(students.map((s) => [s.id, s]));
+  const resourcesById = Object.fromEntries((await readJson(RESOURCES_FILE, [])).map((r) => [r.id, r]));
 
   const postReplies = replies
     .filter((r) => r.postId === id)
@@ -678,6 +701,7 @@ app.get('/api/forum/posts/:id', requireMemberApi, async (req, res) => {
       canDelete: req.session.isAdmin || r.studentId === req.session.studentId,
       attachmentFilename: r.attachmentFilename || null,
       attachmentOriginalName: r.attachmentOriginalName || null,
+      linkedResource: linkedResourceSummary(r.resourceId, resourcesById),
     }));
 
   res.json({
@@ -689,14 +713,22 @@ app.get('/api/forum/posts/:id', requireMemberApi, async (req, res) => {
     canDelete: req.session.isAdmin || post.studentId === req.session.studentId,
     attachmentFilename: post.attachmentFilename || null,
     attachmentOriginalName: post.attachmentOriginalName || null,
+    linkedResource: linkedResourceSummary(post.resourceId, resourcesById),
     replies: postReplies,
   });
 });
 
 app.post('/api/forum/posts', requireStudentApi, fileUpload.single('attachment'), async (req, res) => {
-  const { title, body, anonymous } = req.body;
+  const { title, body, anonymous, resourceId } = req.body;
   if (!title) {
     return res.status(400).json({ error: 'A title is required.' });
+  }
+
+  let linkedResourceId;
+  try {
+    linkedResourceId = await resolveResourceLink(resourceId);
+  } catch (e) {
+    return res.status(e.status || 400).json({ error: e.error || 'Invalid resource link.' });
   }
 
   const uploaded = await storeUploadedFile(req.file, ALLOWED_DOC_TYPES);
@@ -710,6 +742,7 @@ app.post('/api/forum/posts', requireStudentApi, fileUpload.single('attachment'),
     anonymous: anonymous === true || anonymous === 'true' || anonymous === 'on',
     attachmentFilename: uploaded.filename,
     attachmentOriginalName: uploaded.originalName,
+    resourceId: linkedResourceId,
     createdAt: new Date().toISOString(),
   };
   posts.push(post);
@@ -745,9 +778,16 @@ app.post('/api/forum/posts/:id/replies', requireStudentApi, fileUpload.single('a
     return res.status(404).json({ error: 'Question not found.' });
   }
 
-  const { body, anonymous } = req.body;
+  const { body, anonymous, resourceId } = req.body;
   if (!body) {
     return res.status(400).json({ error: 'A reply body is required.' });
+  }
+
+  let linkedResourceId;
+  try {
+    linkedResourceId = await resolveResourceLink(resourceId);
+  } catch (e) {
+    return res.status(e.status || 400).json({ error: e.error || 'Invalid resource link.' });
   }
 
   const uploaded = await storeUploadedFile(req.file, ALLOWED_DOC_TYPES);
@@ -761,6 +801,7 @@ app.post('/api/forum/posts/:id/replies', requireStudentApi, fileUpload.single('a
     anonymous: anonymous === true || anonymous === 'true' || anonymous === 'on',
     attachmentFilename: uploaded.filename,
     attachmentOriginalName: uploaded.originalName,
+    resourceId: linkedResourceId,
     createdAt: new Date().toISOString(),
   };
   replies.push(reply);

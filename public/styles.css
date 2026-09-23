@@ -109,6 +109,51 @@ nav a:hover {
   opacity: 0.85;
 }
 
+.nav-dropdown {
+  position: relative;
+  display: inline-block;
+}
+
+.nav-dropdown-menu {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 1.4rem;
+  margin-top: 0.6rem;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+  padding: 0.4rem 0;
+  min-width: 180px;
+  z-index: 20;
+}
+
+.nav-dropdown.open .nav-dropdown-menu {
+  display: block;
+}
+
+.nav-dropdown-menu a {
+  display: block;
+  margin-left: 0;
+  padding: 0.55rem 1rem;
+  color: var(--magenta-dark) !important;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 0.85rem;
+  border-bottom: none !important;
+}
+
+.nav-dropdown-menu a:hover {
+  background: #f6ebf2;
+  opacity: 1;
+}
+
+.nav-dropdown-menu a.active {
+  background: #f6ebf2;
+  font-weight: 800;
+}
+
 nav a:hover, nav a.active {
   border-bottom-color: var(--gold);
 }
@@ -304,6 +349,7 @@ h2::after {
   margin: 0 auto 0.75rem;
   font-size: 1.8rem;
   border-radius: 6px;
+  object-fit: cover;
 }
 
 .step {
@@ -625,6 +671,35 @@ textarea {
 
 .msg.success { background: #e3f0e6; color: #2a6b3a; }
 .msg.error { background: #fde0e0; color: #a02020; }
+
+.resource-quote {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  background: #fdf6e8;
+  border-left: 4px solid var(--gold);
+  border-radius: 6px;
+  padding: 0.6rem 0.9rem;
+  margin: 0.6rem 0;
+  text-decoration: none;
+  color: inherit;
+}
+
+.resource-quote:hover {
+  background: #f9edd0;
+}
+
+.resource-quote-icon {
+  font-size: 1.2rem;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+.resource-quote strong {
+  display: block;
+  color: var(--magenta-dark);
+  font-size: 0.92rem;
+}
 
 table {
   width: 100%;
