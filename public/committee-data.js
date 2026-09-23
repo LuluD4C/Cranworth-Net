@@ -1,9 +1,9 @@
 // Single source of truth for the committee roster - update here and both
 // /committee.html and the directory badge pick it up automatically.
 const COMMITTEE_ROSTER = [
-  { name: 'Max Stephenson', role: 'President', year: '3rd year', photo: '/images/committee/max-stephenson.png' },
+  { name: 'Max Stephenson', role: 'President', year: '3rd year', photo: '/images/committee/alexandra-garth.png' },
   { name: 'Lulu Moors', role: 'President', year: '3rd year', photo: '/images/committee/lulu-moors.png' },
-  { name: 'Alexandra Garth', role: 'Secretary', year: '2nd year', photo: '/images/committee/alexandra-garth.png' },
+  { name: 'Alexandra Garth', role: 'Secretary', year: '2nd year', photo: '/images/committee/max-stephenson.png' },
   { name: 'Alishba Sujawal', role: 'Secretary', year: '2nd year', photo: '/images/committee/alishba-sujawal.png' },
   { name: 'Rizah Khan', role: 'Treasurer', year: '2nd year', photo: '/images/committee/rizah-khan.png' },
 ];

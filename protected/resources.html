@@ -136,8 +136,8 @@
           ${r.papers.length ? `<div style="margin-top:0.4rem;">${r.papers.map((p) => `<span class="tag">${escapeHtml(p)}</span>`).join('')}</div>` : ''}
           <div class="resource-actions">
             <a href="/api/resources/${r.id}/download" class="poke-btn" style="text-decoration:none;">&#11015; Download</a>
-            ${isPreviewable(r.originalName) ? `<a href="/api/resources/${r.id}/view" target="_blank" class="poke-btn" style="text-decoration:none;">&#128065; Preview</a>` : ''}
-            <a href="/forum.html?resourceId=${r.id}" class="poke-btn" style="text-decoration:none;">&#128278; Reference in Forum</a>
+            ${isPreviewable(r.originalName) ? `<a href="/api/resources/${r.id}/view" target="_blank" class="poke-btn" style="text-decoration:none;">&#128269; Preview</a>` : ''}
+            <a href="/forum.html?resourceId=${r.id}" class="poke-btn" style="text-decoration:none;">&#128279; Reference in Forum</a>
           </div>
           ${reactionBarHtml('resource', r.id, r.reactions)}
         </div>

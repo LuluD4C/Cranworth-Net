@@ -74,11 +74,8 @@
       const popup = document.createElement('div');
       popup.className = 'grifflove-popup';
       popup.innerHTML = `
-        <div class="griffin-wrap">
-          <img src="/images/griffin-poke.png" alt="A griffin holding a heart" />
-          <span class="griffin-heart">&#10084;&#65039;</span>
-        </div>
-        <p>${escapeHtml(fromName)} sent you grifflove &#10084;&#65039;</p>
+        <img src="/images/grifflove.png" alt="A griffin holding a heart" />
+        <p>${escapeHtml(fromName)} sent you grifflove</p>
       `;
       document.body.appendChild(popup);
       popup.addEventListener('animationend', () => popup.remove());
@@ -103,7 +100,7 @@
         <div class="poke-banner">
           ${pokes.map((p) => `
             <div class="poke-banner-row">
-              <span>&#10084;&#65039; <strong>${escapeHtml(p.fromName)}</strong> sent you grifflove &#10084;&#65039;</span>
+              <span><img src="/images/grifflove.png" class="grifflove-icon-small" alt="" /> <strong>${escapeHtml(p.fromName)}</strong> sent you grifflove</span>
               <span>
                 <button type="button" class="poke-btn" data-poke-back="${p.fromId}" data-dismiss="${p.id}">Grifflove back</button>
                 <button type="button" class="poke-btn" data-dismiss="${p.id}">Dismiss</button>
@@ -148,7 +145,7 @@
                 <strong>${escapeHtml(s.name)}${findCommitteeRole(s.name) ? ` <img src="/images/society-crest.jpg" alt="Committee: ${escapeHtml(findCommitteeRole(s.name))}" title="${escapeHtml(findCommitteeRole(s.name))}" class="badge-committee-icon" />` : ''}</strong>
                 <span>
                   ${yearBadge(s.year)}
-                  ${ownStudentId && s.id !== ownStudentId ? `<button type="button" class="poke-btn" data-poke="${s.id}" style="margin-left:0.5rem;">&#10084;&#65039; Grifflove</button>` : ''}
+                  ${ownStudentId && s.id !== ownStudentId ? `<button type="button" class="poke-btn" data-poke="${s.id}" style="margin-left:0.5rem;"><img src="/images/grifflove.png" class="grifflove-icon-small" alt="" /> Grifflove</button>` : ''}
                 </span>
               </div>
               <div style="margin: 0.5rem 0 0.3rem;">
@@ -186,7 +183,7 @@
           body: JSON.stringify({ toId: Number(btn.dataset.poke) }),
         });
         if (res.ok) {
-          btn.textContent = '❤️ Grifflove sent!';
+          btn.innerHTML = '<img src="/images/grifflove.png" class="grifflove-icon-small" alt="" /> Grifflove sent!';
         } else {
           const err = await res.json();
           btn.textContent = err.error || 'Could not send grifflove.';

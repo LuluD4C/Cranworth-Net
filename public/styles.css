@@ -902,23 +902,20 @@ th {
   animation: grifflove-pop 3.2s ease forwards;
 }
 
-.grifflove-popup .griffin-wrap {
-  position: relative;
-  display: inline-block;
-}
-
 .grifflove-popup img {
   width: 160px;
   filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.25));
   display: block;
+  margin: 0 auto;
 }
 
-.grifflove-popup .griffin-heart {
-  position: absolute;
-  top: 7%;
-  left: 12%;
-  font-size: 1.7rem;
-  transform: rotate(-10deg);
+.grifflove-icon-small {
+  height: 18px;
+  width: auto;
+  vertical-align: middle;
+  object-fit: contain;
+  position: relative;
+  top: -1px;
 }
 
 .grifflove-popup p {
