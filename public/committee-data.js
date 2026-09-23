@@ -3,7 +3,7 @@
 const COMMITTEE_ROSTER = [
   { name: 'Max Stephenson', role: 'President', year: '3rd year' },
   { name: 'Lulu Moors', role: 'President', year: '3rd year' },
-  { name: 'Alex Garth', role: 'Secretary', year: '2nd year' },
+  { name: 'Alexandra Garth', role: 'Secretary', year: '2nd year' },
   { name: 'Alishba Sujawal', role: 'Secretary', year: '2nd year' },
   { name: 'Rizah Khan', role: 'Treasurer', year: '2nd year' },
 ];
