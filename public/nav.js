@@ -29,28 +29,25 @@
         link.parentNode.insertBefore(a, link);
       }
 
-      insertLink({ id: 'directory-link', href: '/directory.html', text: 'Directory', activeOn: ['/directory.html'] });
-
-      // "General Forum" is a dropdown - Leaderboard lives underneath it instead
-      // of as its own top-level tab, or buried as a text link on the forum page.
-      if (!document.getElementById('forum-dropdown')) {
-        const forumPaths = ['/forum.html', '/forum-post.html'];
-        const isForumActive = forumPaths.includes(window.location.pathname);
-        const isLeaderboardActive = window.location.pathname === '/leaderboard.html';
+      // A nav item that opens a small menu of sub-links instead of navigating
+      // directly - used for "General Forum" (Leaderboard underneath) and
+      // "Tripos Resources" (each year group underneath), so those pages keep
+      // their own in-page tabs while also being reachable straight from the nav.
+      function insertDropdown({ id, triggerText, triggerActive, items }) {
+        if (document.getElementById(id)) return;
 
         const dropdown = document.createElement('div');
         dropdown.className = 'nav-dropdown';
-        dropdown.id = 'forum-dropdown';
+        dropdown.id = id;
         dropdown.innerHTML = `
-          <a href="#" id="forum-dropdown-trigger" class="${isForumActive || isLeaderboardActive ? 'active' : ''}">General Forum &#9662;</a>
+          <a href="#" id="${id}-trigger" class="${triggerActive ? 'active' : ''}">${triggerText} &#9662;</a>
           <div class="nav-dropdown-menu">
-            <a href="/forum.html" class="${isForumActive ? 'active' : ''}">General Forum</a>
-            <a href="/leaderboard.html" class="${isLeaderboardActive ? 'active' : ''}">Leaderboard</a>
+            ${items.map((i) => `<a href="${i.href}" class="${i.active ? 'active' : ''}">${i.text}</a>`).join('')}
           </div>
         `;
         link.parentNode.insertBefore(dropdown, link);
 
-        const trigger = dropdown.querySelector('#forum-dropdown-trigger');
+        const trigger = dropdown.querySelector(`#${id}-trigger`);
         trigger.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -61,7 +58,36 @@
         });
       }
 
-      insertLink({ id: 'resources-link', href: '/resources.html', text: 'Tripos Resources', activeOn: ['/resources.html'] });
+      insertLink({ id: 'directory-link', href: '/directory.html', text: 'Directory', activeOn: ['/directory.html'] });
+
+      const forumPaths = ['/forum.html', '/forum-post.html'];
+      const isForumActive = forumPaths.includes(window.location.pathname);
+      const isLeaderboardActive = window.location.pathname === '/leaderboard.html';
+      insertDropdown({
+        id: 'forum-dropdown',
+        triggerText: 'General Forum',
+        triggerActive: isForumActive || isLeaderboardActive,
+        items: [
+          { href: '/forum.html', text: 'General Forum', active: isForumActive },
+          { href: '/leaderboard.html', text: 'Leaderboard', active: isLeaderboardActive },
+        ],
+      });
+
+      const isResourcesPage = window.location.pathname === '/resources.html';
+      const activePart = isResourcesPage ? new URLSearchParams(window.location.search).get('part') : null;
+      insertDropdown({
+        id: 'resources-dropdown',
+        triggerText: 'Tripos Resources',
+        triggerActive: isResourcesPage,
+        items: [
+          { href: '/resources.html', text: 'Tripos Resources', active: isResourcesPage && !activePart },
+          { href: '/resources.html?part=part_ia', text: 'For Freshers (Part IA)', active: activePart === 'part_ia' },
+          { href: '/resources.html?part=part_ib', text: 'For Second Years (Part IB)', active: activePart === 'part_ib' },
+          { href: '/resources.html?part=part_ii', text: 'For Third Years (Part II)', active: activePart === 'part_ii' },
+          { href: '/resources.html?part=general', text: 'General', active: activePart === 'general' },
+        ],
+      });
+
       insertLink({ id: 'calendar-link', href: '/calendar.html', text: 'Calendar', activeOn: ['/calendar.html'] });
 
       if (data.isMember && !document.getElementById('profile-link')) {
@@ -76,6 +102,12 @@
       link.textContent = 'Log in';
       link.href = '/member-login.html';
     }
+
+    // "Cranworth Ties" is the least important link, but every page hardcodes
+    // it right after Home - move it to the end (just before Log in/out) here
+    // instead of editing every page's header.
+    const tiesLink = document.querySelector('nav a[href$="ties.html"]');
+    if (tiesLink) link.parentNode.insertBefore(tiesLink, link);
   } catch {
     // Session check is best-effort; leave the default nav link in place.
   }

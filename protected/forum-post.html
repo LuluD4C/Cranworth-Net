@@ -40,10 +40,9 @@
           <input type="file" id="reply-attachment" name="attachment" accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.jpg,.jpeg,.png" />
         </div>
         <div>
-          <label for="reply-resourceId">Link a Tripos Resource <span class="hint">optional - point to something already shared there</span></label>
-          <select id="reply-resourceId" name="resourceId">
-            <option value="">None</option>
-          </select>
+          <label>Link a Tripos Resource <span class="hint">optional - tag a post you've shared there</span></label>
+          <div id="reply-resource-field"></div>
+          <input type="hidden" id="reply-resourceId" name="resourceId" value="" />
         </div>
         <div class="radio-group">
           <label><input type="checkbox" id="reply-anonymous" name="anonymous" /> Reply anonymously <span class="hint">other members won't see your name</span></label>
@@ -57,17 +56,16 @@
 
   <script src="/nav.js"></script>
   <script src="/confirm-helper.js"></script>
+  <script src="/resource-picker.js"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const postId = params.get('id');
-
-    const PART_LABELS = { part_ia: 'For Freshers', part_ib: 'For Second Years', part_ii: 'For Third Years', general: 'General' };
 
     const message = document.getElementById('message');
     const postEl = document.getElementById('post');
     const repliesEl = document.getElementById('replies');
     const replyForm = document.getElementById('reply-form');
-    const replyResourceSelect = document.getElementById('reply-resourceId');
+    const replyResourcePicker = initResourcePicker(document.getElementById('reply-resource-field'), document.getElementById('reply-resourceId'));
 
     function escapeHtml(str) {
       const div = document.createElement('div');
@@ -77,42 +75,6 @@
 
     function timeAgo(iso) {
       return new Date(iso).toLocaleString();
-    }
-
-    function resourceQuoteHtml(linkedResource) {
-      if (!linkedResource) return '';
-      return `
-        <a href="/api/resources/${linkedResource.id}/download" class="resource-quote">
-          <span class="resource-quote-icon">&#128206;</span>
-          <span>
-            <strong>${escapeHtml(linkedResource.title)}</strong>
-            <span class="hint">${PART_LABELS[linkedResource.part] || linkedResource.part} &middot; Tripos Resources</span>
-          </span>
-        </a>
-      `;
-    }
-
-    async function loadResourceOptions() {
-      const res = await fetch('/api/resources');
-      if (!res.ok) return;
-      const resources = await res.json();
-
-      const byPart = {};
-      resources.forEach((r) => {
-        if (!byPart[r.part]) byPart[r.part] = [];
-        byPart[r.part].push(r);
-      });
-
-      const optgroups = Object.keys(PART_LABELS)
-        .filter((part) => byPart[part] && byPart[part].length)
-        .map((part) => `
-          <optgroup label="${escapeHtml(PART_LABELS[part])}">
-            ${byPart[part].map((r) => `<option value="${r.id}">${escapeHtml(r.title)}</option>`).join('')}
-          </optgroup>
-        `)
-        .join('');
-
-      replyResourceSelect.innerHTML = '<option value="">None</option>' + optgroups;
     }
 
     async function loadPost() {
@@ -178,6 +140,7 @@
         }
 
         replyForm.reset();
+        replyResourcePicker.reset();
         loadPost();
       } catch (err) {
         message.innerHTML = `<div class="msg error">${err.message}</div>`;
@@ -217,7 +180,6 @@
       }
     });
 
-    loadResourceOptions();
     loadPost();
   </script>
 </body>

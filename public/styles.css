@@ -111,7 +111,8 @@ nav a:hover {
 
 .nav-dropdown {
   position: relative;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
 }
 
 .nav-dropdown-menu {
@@ -344,6 +345,7 @@ h2::after {
 }
 
 .avatar.committee-photo {
+  display: block;
   width: 80px;
   height: 80px;
   margin: 0 auto 0.75rem;
@@ -699,6 +701,76 @@ textarea {
   display: block;
   color: var(--magenta-dark);
   font-size: 0.92rem;
+}
+
+.resource-picker {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin-top: 0.5rem;
+  max-height: 220px;
+  overflow-y: auto;
+  background: white;
+}
+
+.resource-picker-group-label {
+  padding: 0.5rem 0.9rem 0.2rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.resource-picker-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-top: 1px solid var(--border);
+  padding: 0.55rem 0.9rem;
+  cursor: pointer;
+  font-size: 0.88rem;
+  color: var(--text);
+  font-family: var(--font-body);
+}
+
+.resource-picker-item:hover {
+  background: #fdf6e8;
+}
+
+.resource-picker-empty {
+  padding: 0.7rem 0.9rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-style: italic;
+}
+
+.resource-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #fdf6e8;
+  border: 1px solid var(--gold);
+  border-radius: 20px;
+  padding: 0.4rem 0.5rem 0.4rem 0.9rem;
+  font-size: 0.85rem;
+  color: var(--magenta-dark);
+  font-weight: 700;
+}
+
+.resource-chip-remove {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--magenta-dark);
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0.2rem 0.4rem;
+}
+
+.resource-chip-remove:hover {
+  opacity: 0.7;
 }
 
 table {
