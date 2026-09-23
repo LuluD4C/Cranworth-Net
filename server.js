@@ -401,7 +401,15 @@ app.get('/leaderboard.html', requireMemberPage, (req, res) => {
   sendProtectedPage(res, 'leaderboard.html');
 });
 
-app.use(express.static(path.join(__dirname, 'public')));
+// no-cache (not no-store) so browsers always revalidate with the server
+// instead of trusting a stale copy - .js files here (e.g. committee-data.js)
+// change occasionally and a phone holding an old cached copy indefinitely
+// was showing outdated committee info without any request even going out.
+app.use(express.static(path.join(__dirname, 'public'), {
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.js')) res.set('Cache-Control', 'no-cache');
+  },
+}));
 
 // Profile photos are behind login too, same as everything else in the
 // directory. Looked up by student ID (not a raw filename) so the storage
