@@ -1179,10 +1179,14 @@ app.get('/api/leaderboard/contributions', requireMemberApi, async (req, res) => 
     counts[r.studentId].replies++;
   });
 
+  // A deleted member is no longer part of the network, so they shouldn't hold
+  // a rank. Their posts stay in the forum attributed to 'Deleted user', but
+  // they drop off the ranking rather than sitting in it as a ghost row.
   const rows = Object.entries(counts)
+    .filter(([studentId]) => studentsById[studentId])
     .map(([studentId, c]) => ({
       studentId: Number(studentId),
-      name: studentsById[studentId] ? studentsById[studentId].name : 'Deleted user',
+      name: studentsById[studentId].name,
       posts: c.posts,
       replies: c.replies,
       total: c.posts + c.replies,
@@ -1196,7 +1200,6 @@ app.get('/api/leaderboard/grifflove', requireMemberApi, async (req, res) => {
   const pokes = await readJson(POKES_FILE, []);
   const students = await readJson(STUDENTS_FILE, []);
   const studentsById = Object.fromEntries(students.map((s) => [s.id, s]));
-  const nameFor = (id) => (studentsById[id] ? studentsById[id].name : 'Deleted user');
 
   const sentCounts = {};
   const receivedCounts = {};
@@ -1205,8 +1208,10 @@ app.get('/api/leaderboard/grifflove', requireMemberApi, async (req, res) => {
     receivedCounts[p.toId] = (receivedCounts[p.toId] || 0) + 1;
   });
 
+  // Deleted members drop off this ranking too - see the note above.
   const toRows = (counts) => Object.entries(counts)
-    .map(([id, count]) => ({ studentId: Number(id), name: nameFor(Number(id)), count }))
+    .filter(([id]) => studentsById[id])
+    .map(([id, count]) => ({ studentId: Number(id), name: studentsById[id].name, count }))
     .sort((a, b) => b.count - a.count);
 
   res.json({ sent: toRows(sentCounts), received: toRows(receivedCounts) });
